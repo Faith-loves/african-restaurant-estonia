@@ -38,6 +38,7 @@ import {
 } from "@/lib/firebase/client";
 
 import { MENU_CATEGORY_REVISION, menuCategoryGroups, menuCategoryLabel } from "@/data/menuCategories";
+import { getMenuAddOnGroups, isSoup } from "@/data/menuAddOnGroups";
 
 import {
   deleteMenuImage,
@@ -68,6 +69,7 @@ export type AdminFoodItem = {
   isChefSpecial?: boolean;
 
   isVegan?: boolean;
+  isSoup?: boolean;
 
   isCombo?: boolean;
 
@@ -505,58 +507,16 @@ export default function AdminFoodForm({
     );
   }
 
-  function updateAddOn(
-    index: number,
-    field:
-      | "name"
-      | "price",
-    value: string
-  ) {
-    setAddOns(
-      (current) =>
-        current.map(
-          (
-            addOn,
-            addOnIndex
-          ) =>
-            addOnIndex ===
-            index
-              ? {
-                  ...addOn,
-                  [field]:
-                    value,
-                }
-              : addOn
-        )
-    );
-  }
+  const addOnGroups = getMenuAddOnGroups({
+    id: item?.id ?? "", name, category, isVegan, isSoup: category === "MAIN DISH" && item?.isSoup === true,
+    addOns: addOns.map(addOn => ({
+      name: addOn.name,
+      ...(addOn.price.trim() ? { price: Number(addOn.price) } : {}),
+    })),
+  });
 
-  function addAddOn() {
-    setAddOns(
-      (current) => [
-        ...current,
-        {
-          name: "",
-          price: "",
-        },
-      ]
-    );
-  }
-
-  function removeAddOn(
-    index: number
-  ) {
-    setAddOns(
-      (current) =>
-        current.filter(
-          (
-            _,
-            addOnIndex
-          ) =>
-            addOnIndex !==
-            index
-        )
-    );
+  function updateAddOnPrice(name: string, price: string) {
+    setAddOns(current => [...current.filter(addOn => addOn.name.trim().toLowerCase() !== name.toLowerCase()), { name, price }]);
   }
 
   async function handleSubmit(
@@ -643,68 +603,13 @@ export default function AdminFoodForm({
       }
     }
 
-    const cleanAddOns: Array<{
-      name: string;
-      price: number;
-    }> = [];
-
-    for (
-      const addOn of addOns
-    ) {
-      const addOnName =
-        addOn.name.trim();
-
-      const addOnPrice =
-        addOn.price.trim();
-
-      if (
-        !addOnName &&
-        !addOnPrice
-      ) {
-        continue;
-      }
-
-      if (!addOnName) {
-        setError(
-          "Every priced add-on must have a name."
-        );
-
+    for (const addOn of addOns) {
+      if (addOn.price.trim() && (!Number.isFinite(Number(addOn.price)) || Number(addOn.price) < 0)) {
+        setError(`Enter a valid price for ${addOn.name}.`);
         return;
       }
-
-      if (!addOnPrice) {
-        setError(
-          `Enter a price for ${addOnName}.`
-        );
-
-        return;
-      }
-
-      const price =
-        Number(
-          addOnPrice
-        );
-
-      if (
-        !Number.isFinite(
-          price
-        ) ||
-        price < 0
-      ) {
-        setError(
-          `Enter a valid price for ${addOnName}.`
-        );
-
-        return;
-      }
-
-      cleanAddOns.push({
-        name:
-          addOnName,
-
-        price,
-      });
     }
+    const cleanAddOns = addOnGroups.flatMap(group => group.items);
 
     const pending =
       cleanSizes.some(
@@ -791,6 +696,7 @@ export default function AdminFoodForm({
         isChefSpecial,
 
         isVegan: isVegan || category === "VEGAN OPTIONS",
+        isSoup: isSoup({ id: item?.id ?? "", name, category, isSoup: category === "MAIN DISH" && item?.isSoup === true }),
 
         isCombo,
 
@@ -1262,102 +1168,31 @@ export default function AdminFoodForm({
           </section>
 
           <section className="rounded-[22px] border border-[#321B29]/10 bg-white p-5">
-
-            <div className="flex items-center justify-between gap-4">
-
-              <h3 className="font-[var(--font-cormorant)] text-2xl font-bold text-[#321B29]">
-                Add-ons
-              </h3>
-
-              <button
-                type="button"
-                onClick={addAddOn}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#321B29]/15 px-4 py-2.5 text-xs font-extrabold text-[#321B29]"
-              >
-                <Plus
-                  size={15}
-                />
-                Add Add-on
-              </button>
-
+            <h3 className="font-[var(--font-cormorant)] text-2xl font-bold text-[#321B29]">Add-ons</h3>
+            <p className="mt-1 text-xs font-semibold text-[#151313]/60">Set the price per portion. Leave unknown prices blank to prevent ordering that extra.</p>
+            <div className="mt-4 space-y-2">
+              {addOnGroups.length === 0 && <p className="text-sm text-[#321B29]/65">No add-ons for this category.</p>}
+              {addOnGroups.map(group => (
+                <details key={group.label} className="rounded-xl border border-[#321B29]/15">
+                  <summary className="cursor-pointer rounded-xl bg-[#FFF8EC] px-4 py-3 text-sm font-bold text-[#321B29]">
+                    {group.label} <span className="ml-2 text-xs text-[#321B29]/60">({group.items.length})</span>
+                  </summary>
+                  <div className="divide-y divide-[#321B29]/10 px-3">
+                    {group.items.map(addOn => (
+                      <label key={addOn.name} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                        <span className="flex-1 text-sm font-semibold text-[#321B29]">{addOn.name}</span>
+                        <span className="flex items-center gap-1 text-sm font-bold text-[#321B29]">€
+                          <input type="number" min="0" step="0.01" aria-label={`${addOn.name} price`}
+                            value={addOns.find(entry => entry.name.toLowerCase() === addOn.name.toLowerCase())?.price ?? addOn.price ?? ""}
+                            onChange={event => updateAddOnPrice(addOn.name, event.target.value)}
+                            placeholder="Pending" className="admin-input w-28" />
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </details>
+              ))}
             </div>
-
-            <div className="mt-5 space-y-3">
-
-              {addOns.length ===
-              0 ? (
-                <p className="rounded-xl bg-[#FFF8EC] px-4 py-4 text-sm font-semibold text-[#151313]/45">
-                  No add-ons configured.
-                </p>
-              ) : (
-                addOns.map(
-                  (
-                    addOn,
-                    index
-                  ) => (
-                    <div
-                      key={index}
-                      className="grid gap-3 rounded-2xl bg-[#FFF8EC] p-4 sm:grid-cols-[1fr_180px_auto]"
-                    >
-
-                      <input
-                        value={
-                          addOn.name
-                        }
-                        onChange={(
-                          event
-                        ) =>
-                          updateAddOn(
-                            index,
-                            "name",
-                            event.target.value
-                          )
-                        }
-                        placeholder="Add-on name"
-                        className="admin-input"
-                      />
-
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={
-                          addOn.price
-                        }
-                        onChange={(
-                          event
-                        ) =>
-                          updateAddOn(
-                            index,
-                            "price",
-                            event.target.value
-                          )
-                        }
-                        placeholder="Price"
-                        className="admin-input"
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          removeAddOn(
-                            index
-                          )
-                        }
-                        className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#B9472E]/15 text-[#B9472E]"
-                      >
-                        <Minus
-                          size={16}
-                        />
-                      </button>
-
-                    </div>
-                  )
-                )
-              )}
-
-            </div>
-
           </section>
 
           <section className="rounded-[22px] border border-[#321B29]/10 bg-white p-5">

@@ -113,6 +113,7 @@ export function projectMenuClassification(id: string, record: Record<string, unk
   return {
     category,
     isVegan,
+    isSoup: traditionalSoupIds.has(id) || record.category === "SOUP" || (category === "MAIN DISH" && record.isSoup === true),
     tags,
     ...(record.category === "CHEF'S SPECIAL" && !revised ? { isChefSpecial: true } : {}),
   };

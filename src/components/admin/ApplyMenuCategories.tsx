@@ -26,14 +26,16 @@ export default function ApplyMenuCategories({ disabled }: { disabled: boolean })
     }
   }
   return (
-    <aside className="mb-6 rounded-2xl border border-[#321B29]/10 bg-white p-5">
-      <p className="font-extrabold text-[#321B29]">Approved menu categories</p>
-      <p className="mt-2 text-sm leading-6 text-[#321B29]/75">Save the new food groups and vegan classifications. New items stay unavailable until priced. Superseded fish entries and the duplicate Nkwobi are archived rather than deleted.</p>
-      <button type="button" disabled={disabled || applying} onClick={() => void apply()} className="mt-4 min-h-11 rounded-xl bg-[#321B29] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#D89A27] hover:text-[#321B29] disabled:opacity-50">
+    <aside className="mb-3 flex flex-col gap-2 rounded-xl border border-[#321B29]/10 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div className="min-w-0">
+        <p className="text-sm font-extrabold text-[#321B29]">Approved menu categories</p>
+        <p className="mt-0.5 text-xs leading-5 text-[#321B29]/75">Save food groups, archive duplicates and keep existing prices and photos.</p>
+        {message && <p role="status" className="mt-1 text-xs font-bold text-[#321B29]">{message}</p>}
+        {error && <p role="alert" className="mt-1 text-xs font-bold text-[#B9472E]">{error}</p>}
+      </div>
+      <button type="button" disabled={disabled || applying} onClick={() => void apply()} className="shrink-0 self-start sm:self-center min-h-11 rounded-xl bg-[#321B29] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#D89A27] hover:text-[#321B29] disabled:opacity-50">
         {applying ? "Saving categories…" : "Apply category changes"}
       </button>
-      {message && <p role="status" className="mt-3 text-sm font-bold text-[#321B29]">{message}</p>}
-      {error && <p role="alert" className="mt-3 text-sm font-bold text-[#B9472E]">{error}</p>}
     </aside>
   );
 }

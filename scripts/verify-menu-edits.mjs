@@ -13,6 +13,8 @@ function load(file, dependencies, globals = {}) {
 }
 
 const menuCategories = load("src/data/menuCategories.ts", {});
+const menuAddOns = load("src/data/menuAddOns.ts", { "@/data/menuCategories": menuCategories });
+const menuAddOnGroups = load("src/data/menuAddOnGroups.ts", { "@/data/menuCategories": menuCategories, "@/data/menuAddOns": menuAddOns });
 
 async function checkSave({ image = false, fail = false } = {}) {
   let index = 0;
@@ -30,6 +32,7 @@ async function checkSave({ image = false, fail = false } = {}) {
     'lucide-react': {},
     '@/lib/firebase/client': { db: {} },
     '@/data/menuCategories': menuCategories,
+    '@/data/menuAddOnGroups': menuAddOnGroups,
     'firebase/firestore': { doc: () => ({}), collection: () => ({}), serverTimestamp: () => 'timestamp', setDoc: async () => { if (fail) throw Error('Save rejected'); saved = true; }, addDoc: async () => { throw Error('Unexpected create'); } },
     '@/lib/cloudinaryUpload': { uploadMenuImage: async () => { uploads++; return { secureUrl: 'https://res.cloudinary.com/new.webp', publicId: 'new-image' }; }, deleteMenuImage: id => { cleanup++; assert.equal(id, fail ? 'new-image' : 'old-image'); return fail ? Promise.resolve() : new Promise(resolve => { releaseCleanup = resolve; }); } },
   }, { console: { ...console, error: () => {} } });
@@ -53,6 +56,39 @@ async function checkSave({ image = false, fail = false } = {}) {
 await checkSave();
 await checkSave({ image: true });
 await checkSave({ image: true, fail: true });
+
+// Enter a previously pending add-on price through the real admin form.
+{
+  const state = [];
+  let index = 0;
+  let savedPayload;
+  const jsx = (type, props, key) => ({type, props, key});
+  const { default: Form } = load('src/components/admin/AdminFoodForm.tsx', {
+    react: { useState: value => {
+      const i = index++;
+      if (!(i in state)) state[i] = value;
+      return [state[i], next => { state[i] = typeof next === 'function' ? next(state[i]) : next; }];
+    }, useMemo: fn => fn(), useEffect: () => {} },
+    'react/jsx-runtime': { jsx, jsxs: jsx }, 'next/image': {}, 'lucide-react': {},
+    '@/lib/firebase/client': { db: {} },
+    '@/data/menuCategories': menuCategories, '@/data/menuAddOnGroups': menuAddOnGroups,
+    'firebase/firestore': { doc: () => ({}), collection: () => ({}), serverTimestamp: () => 'timestamp', setDoc: async (_, payload) => { savedPayload = payload; } },
+    '@/lib/cloudinaryUpload': {},
+  });
+  const item = { id: 'test-meal', name: 'Meal', category: 'MAIN DISH', sizes: [{ label: 'Regular', price: 12 }], addOns: [] };
+  function nodes(tree) { return Array.isArray(tree) ? tree.flatMap(nodes) : tree && typeof tree === 'object' ? [tree, ...nodes(tree.props?.children)] : []; }
+  function render() { index = 0; return nodes(Form({item, onClose() {}})); }
+  let tree = render();
+  const cutlery = tree.find(node => node.props?.['aria-label'] === 'Cutlery price');
+  assert.equal(cutlery.props.value, 0.4);
+  cutlery.props.onChange({ target: { value: '0.75' } });
+  tree = render();
+  assert.equal(tree.find(node => node.props?.['aria-label'] === 'Cutlery price').props.value, '0.75');
+  await tree.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+  assert.deepEqual(savedPayload.addOns.find(addOn => addOn.name === 'Cutlery'), { name: 'Cutlery', price: 0.75 });
+  assert.deepEqual(savedPayload.addOns.find(addOn => addOn.name === 'Goat Meat'), { name: 'Goat Meat' });
+}
+console.log('PASS: grouped admin add-on prices save, including pending extras without blocking food edits.');
 
 const input = new File([new Uint8Array(500000)], 'food.jpg', { type: 'image/jpeg' });
 let closed = 0;

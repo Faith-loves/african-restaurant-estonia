@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import { addOnCost, addOnQuantity, MAX_ADD_ON_QUANTITY } from "@/lib/cartAddOns";
 import { CartItem } from "@/types/cart";
 import { cartItemToAnalyticsItem, trackEcommerceEvent } from "@/lib/analytics/ga4";
 
@@ -89,14 +90,15 @@ function prepareCartItem(
     Array.isArray(item.addOns)
       ? item.addOns.filter(
           (addOn) =>
-            Boolean(
+            !!addOn && typeof addOn.name === "string" && Boolean(
               addOn.name
             ) &&
             Number.isFinite(
               addOn.price
             ) &&
-            addOn.price >= 0
-        )
+            addOn.price >= 0 &&
+            Number.isInteger(addOnQuantity(addOn)) && addOnQuantity(addOn) >= 1 && addOnQuantity(addOn) <= MAX_ADD_ON_QUANTITY
+        ).map(addOn => ({ ...addOn, quantity: addOnQuantity(addOn) }))
       : [];
 
   return {
@@ -122,7 +124,7 @@ function createCartId(
   const addOns = item.addOns
     .map(
       (addOn) =>
-        addOn.name
+        `${addOn.name}-${addOnQuantity(addOn)}`
     )
     .sort()
     .join("-");
@@ -567,7 +569,7 @@ export function CartProvider({
 
                 return (
                   sum +
-                  addOn.price
+                  addOnCost(addOn)
                 );
               },
               0

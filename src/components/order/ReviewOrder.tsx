@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import { addOnCost, addOnLabel } from "@/lib/cartAddOns";
+
 import {
   useRouter,
 } from "next/navigation";
@@ -185,8 +187,7 @@ export default function ReviewOrder() {
                 sum,
                 addOn
               ) =>
-                sum +
-                addOn.price,
+                sum + addOnCost(addOn),
               0
             );
 
@@ -202,7 +203,7 @@ export default function ReviewOrder() {
               ? `\n   Extras: ${item.addOns
                   .map(
                     (addOn) =>
-                      `${addOn.name} (+${euro}${addOn.price.toFixed(
+                      `${addOnLabel(addOn)} (+${euro}${addOnCost(addOn).toFixed(
                         2
                       )})`
                   )
@@ -656,8 +657,7 @@ Thank you.`;
                         sum,
                         addOn
                       ) =>
-                        sum +
-                        addOn.price,
+                        sum + addOnCost(addOn),
                       0
                     );
 
@@ -715,7 +715,7 @@ Thank you.`;
                               (
                                 addOn
                               ) =>
-                                addOn.name
+                                addOnLabel(addOn)
                             )
                             .join(
                               ", "
