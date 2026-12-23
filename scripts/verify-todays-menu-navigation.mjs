@@ -53,10 +53,10 @@ const items = [
   { id: 'sold-out', name: 'Sold out dish', category: 'MAIN DISH', isTodayMenu: true, available: false, sizes: [{ price: 10 }] },
   { id: 'other', name: 'Other dish', category: 'SIDES', isVegan: true, isTodayMenu: false, available: true, sizes: [{ price: 10 }] },
 ];
-function renderMenu(query, fixedFilter, fixtureItems = items) {
+function renderMenu(query, fixedFilter, fixtureItems = items, loading = false, loadError = "") {
   let stateIndex = 0;
   const navigations = [];
-  const values = [fixtureItems, false];
+  const values = [fixtureItems, loading, loadError];
   const MenuSection = load('src/components/menu/MenuSection.tsx', {
     react: {
       useState: value => {
@@ -151,3 +151,16 @@ assert.ok(cardText(compactCards[2]).includes('Price pending'));
 assert.ok(cardText(compactCards[3]).includes('Price pending'));
 assert.ok(compactCards.slice(1).every(card => !nodes(card).some(node => node.type === 'button')));
 console.log('PASS: compact cards, one-line descriptions, image dimensions, single availability label, flat and variable prices, pending prices, and safe ordering.');
+
+// The first catalogue view remains usable without treating local seed prices as live.
+const firstView = renderMenu('', undefined, items, true);
+assert.equal(firstView.tree.filter(node => node.type === 'article').length, 2);
+assert.ok(firstView.tree.some(node => node.props?.['aria-label'] === 'Menu categories'));
+assert.ok(firstView.tree.some(node => node.props?.role === 'status'));
+assert.ok(firstView.tree.filter(node => node.type === 'article').every(card => !nodes(card).some(node => node.type === 'button')));
+assert.ok(firstView.tree.filter(node => node.type === 'article').every(card => cardText(card).includes('Checking price')));
+const offline = renderMenu('', undefined, items, false, 'Live prices unavailable');
+assert.ok(offline.tree.some(node => node.type === 'article'));
+assert.ok(offline.tree.filter(node => node.type === 'article').every(card => !nodes(card).some(node => node.type === 'button')));
+assert.equal(renderMenu('', 'today', items, true).tree.filter(node => node.type === 'article').length, 0);
+console.log('PASS: immediate catalogue preview and offline browsing never expose stale prices or ordering actions.');

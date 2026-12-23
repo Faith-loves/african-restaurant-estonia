@@ -7,6 +7,7 @@ const restaurantSchema = {
   description: "Authentic Nigerian and West African food in Tallinn, Estonia.",
   telephone: "+372 53078208",
   email: "africanrestaurantestonia@gmail.com",
+  hasMenu: "https://www.africanrestaurant.ee/menu",
   servesCuisine: ["Nigerian", "West African"],
   areaServed: "Tallinn, Estonia",
   address: {

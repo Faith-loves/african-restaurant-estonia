@@ -40,3 +40,17 @@ The production build needs the restaurant's Firebase, Cloudinary and email envir
 - New menu photos larger than 200 KB are resized to at most 1600 px and converted to WebP before upload. Compression overlaps the upload-authorization request. Unsupported conversion or a larger result falls back to the original file.
 - The menu manager requests 80 px thumbnails. The editor uses a responsive optimized preview for local and Cloudinary images, while preserving local file previews and other image hosts.
 - Regression verification: `node scripts/verify-menu-edits.mjs` covers text-only edits, deferred cleanup, rejected writes, resize/compression and conversion fallback. Tests use mocks; live timing still requires the configured Firebase project.
+
+## Follow-up performance and SEO audit (December 2026)
+
+- The entry chooser is no longer a loading screen and does not hide the public page while Firebase initializes. Sign In, Create Account and Continue as Guest remain available once session checking finishes.
+- Both brand fonts use variable-weight files via Next Font. Only the main route hero preloads; the navigation logo loads eagerly without a competing preload.
+- Menu catalogue browsing and search are available immediately while live menu data loads. Prices and ordering remain disabled until a server snapshot is confirmed; a cached snapshot alone is not sufficient. Today's Menu waits for actual current availability. Missing database menu records cannot be ordered from seed data.
+- Sitemap includes Today's Menu and Gallery. Homepage avoids a duplicate brand title, Today's Menu has dedicated sharing metadata, and restaurant JSON-LD links to the menu.
+- Existing optimized images remain in use; all local image references resolve.
+
+## One-time approved order cleanup
+
+An owner-only action in Admin → Orders & Requests removes only the 13 individually approved historical test references and their matching admin notifications, in one Firestore transaction. The exact retained Kelvin order must exist and match his name before deletion is allowed. No customer accounts, catering requests, other orders, or analytics events are deleted. Repeat execution is safe (zero matching orders). It requires explicit confirmation and does not run automatically on deployment. The regression test uses mock database records and does not write to production.
+
+The local environment lacks production Firebase credentials. The live owner must execute the cleanup from the deployed admin dashboard. GA4 historical test events are not Firestore order records and are not removed by this action.

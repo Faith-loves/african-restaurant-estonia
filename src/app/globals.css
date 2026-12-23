@@ -156,27 +156,6 @@ a {
   }
 }
 
-@keyframes entry-writing {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.entry-writing {
-  animation: entry-writing 900ms ease-out both;
-}
-
-html[data-entry-pending="true"] body > *:not(script) {
-  visibility: hidden;
-}
-
-html[data-entry-pending="true"] .entry-gate-shell {
-  visibility: visible;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .entry-writing { animation: none; }
-}
-
 :where(a, button, input, textarea, select):focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;

@@ -41,7 +41,7 @@ export default function CateringPage() {
             src="/images/catering/catering.webp"
             alt="West African catering dishes prepared for an event"
             fill
-            priority
+            preload
             sizes="100vw"
             className="-z-20 object-cover object-center"
           />

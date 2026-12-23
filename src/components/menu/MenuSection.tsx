@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
   useEffect,
@@ -56,6 +56,11 @@ type FirestoreMenuRecord =
   Record<string, unknown>;
 
 const categories = menuCategoryGroups.map(([category]) => category);
+// Render the known catalogue immediately on the browse page. Prices and today’s
+// availability remain gated until Firestore confirms the server snapshot.
+const browseCatalogue = catalogMenuItems
+  .filter(item => !item.archived && !isHiddenMenuRecord(item.id, item.category))
+  .sort((a, b) => a.name.localeCompare(b.name));
 const catalogComboIds = new Set(catalogMenuItems.filter(item => item.category === "COMBO OPTIONS").map(item => item.id));
 const categoryLabels: Partial<Record<MenuCategory, string>> = {
   "CHEF'S SPECIAL": "Chef's Special", ...Object.fromEntries(menuCategoryGroups),
@@ -355,7 +360,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
     setMenuItems,
   ] = useState<
     MenuItem[]
-  >([]);
+  >(browseCatalogue);
 
   const [
     loading,
@@ -389,13 +394,21 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
   const lastViewedListRef = useRef("");
 
   useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setLoadError("Live prices and availability could not be confirmed. You can still browse the catalogue; ordering will resume when we reconnect.");
+      setLoading(false);
+    }, 8000);
     const unsubscribe =
       onSnapshot(
         collection(
           db,
           "menuItems"
         ),
+        { includeMetadataChanges: true },
         (snapshot) => {
+          // The cached snapshot can contain outdated prices or availability.
+          if (snapshot.metadata.fromCache) return;
+          window.clearTimeout(timeout);
           const remoteItems =
             snapshot.docs
               .filter(
@@ -428,7 +441,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
                 (item) =>
                   !remoteIds.has(item.id) &&
                   !isHiddenMenuRecord(item.id, item.category)
-              ),
+              ).map(item => ({ ...item, isTodayMenu: false, available: false })),
             ]
               .filter(
                 (item) =>
@@ -456,13 +469,14 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
           );
         },
         (error) => {
+          window.clearTimeout(timeout);
           console.error(
             "Public menu Firestore error:",
             error
           );
 
           setLoadError(
-            "We could not load the restaurant menu right now. Please try again shortly."
+            "Live prices and availability could not be confirmed. Please try again shortly."
           );
 
           setLoading(
@@ -472,6 +486,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
       );
 
     return () => {
+      window.clearTimeout(timeout);
       unsubscribe();
     };
   }, []);
@@ -619,7 +634,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
   const analyticsListName = specialFilterDetails?.title || categoryLabels[activeCategory] || activeCategory;
 
   useEffect(() => {
-    if (loading || filteredItems.length === 0) return;
+    if (loading || loadError || !consent || filteredItems.length === 0) return;
 
     const analyticsItems = filteredItems
       .map((item) => {
@@ -640,7 +655,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
       item_list_id: analyticsListId,
       item_list_name: analyticsListName,
     });
-  }, [analyticsListId, analyticsListName, consent, filteredItems, loading, search]);
+  }, [analyticsListId, analyticsListName, consent, filteredItems, loading, loadError, search]);
 
   function selectMenuItem(item: MenuItem) {
     const analyticsItem = menuItemToAnalyticsItem(item, getStartingPrice(item) ?? 0);
@@ -670,7 +685,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
     }
   }
 
-  if (loading) {
+  if (loading && specialFilter) {
     return (
       <section className="flex min-h-[500px] items-center justify-center bg-white px-5 py-14">
 
@@ -742,7 +757,11 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
             </div>
           )}
 
-          {!loadError && (
+          {loading && !specialFilter && (
+            <p role="status" className="mx-auto mt-4 text-center text-xs font-semibold text-[#321B29]/65">Checking live prices and availability…</p>
+          )}
+
+          {(!loadError || !specialFilter) && (
             <>
               <div className="mx-auto mt-8 max-w-[660px]">
 
@@ -803,13 +822,16 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
                 <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 
                   {filteredItems.map((item) => {
-                    const startingPrice = getStartingPrice(item);
-                    const canChoose = canOrderImmediately(item);
+                    const live = !loading && !loadError;
+                    const startingPrice = live ? getStartingPrice(item) : null;
+                    const canChoose = live && canOrderImmediately(item);
                     const hasVariablePrice = startingPrice !== null && item.sizes.some(
                       (size) => typeof size.price === "number" && Number.isFinite(size.price) && size.price > startingPrice
                     );
                     const description = [item.estonianName, item.description].filter(Boolean).join(" · ");
-                    const status = canChoose
+                    const status = !live
+                      ? "Availability pending"
+                      : canChoose
                       ? "Available today"
                       : item.pricePending && startingPrice !== null
                         ? "Price pending"
@@ -866,7 +888,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
                                   <span className="text-xl font-extrabold leading-tight">€{startingPrice.toFixed(2)}</span>
                                 </>
                               ) : (
-                                <span className="text-sm font-bold">Price pending</span>
+                                <span className="text-sm font-bold">{live ? "Price pending" : "Checking price"}</span>
                               )}
                             </div>
                             {canChoose ? (
@@ -880,7 +902,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
                               </button>
                             ) : (
                               <span title="Catering, events or gifting on request" className="text-xs font-semibold text-[#321B29]/65">
-                                Catering on request
+                                {live ? "Catering on request" : "Ordering pending"}
                               </span>
                             )}
                           </div>
@@ -923,7 +945,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
 
       </section>
 
-      {selectedItem && <FoodDetailsModal
+      {selectedItem && !loading && !loadError && <FoodDetailsModal
         item={
           selectedItem
         }

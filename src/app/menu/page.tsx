@@ -87,7 +87,7 @@ export default function MenuPage() {
             src="/images/hero/menu-food.webp"
             alt="A selection of food ready to explore on the menu"
             fill
-            priority
+            preload
             sizes="100vw"
             className="-z-20 object-cover"
           />
