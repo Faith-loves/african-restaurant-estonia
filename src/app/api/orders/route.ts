@@ -9,6 +9,7 @@ import {
   sendRestaurantOrderEmail,
 } from "@/lib/email/orderEmails";
 import { createAdminNotification } from "@/lib/admin/notifications";
+import { retiredMenuIds, isAddOnOnlyMenuItem } from "@/data/menuCategories";
 import { allowPublicMutation } from "@/lib/server/rateLimit";
 import { getGuestTokenFromRequest, hashGuestToken } from "@/lib/server/guestSession";
 
@@ -67,6 +68,7 @@ type FirestoreMenuAddOn = {
 };
 
 type FirestoreMenuItem = {
+  category?: unknown;
   name?: unknown;
   estonianName?: unknown;
   sizes?: FirestoreMenuSize[];
@@ -541,7 +543,7 @@ export async function POST(
       }
 
       if (
-        menuItem.archived === true
+        menuItem.archived === true || retiredMenuIds.has(menuItemId) || isAddOnOnlyMenuItem(menuItemId, menuItem.category)
       ) {
         return NextResponse.json(
           {

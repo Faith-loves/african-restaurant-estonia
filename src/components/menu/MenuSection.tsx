@@ -30,11 +30,12 @@ import { menuItemToAnalyticsItem, trackEcommerceEvent } from "@/lib/analytics/ga
 import { useAnalyticsConsent } from "@/context/AnalyticsConsentContext";
 
 import {
-  legacyDuplicateComboIds,
-  isHiddenMenuCategory,
+  isHiddenMenuRecord,
   menuItems as catalogMenuItems,
   menuImageById,
 } from "@/data/menuData";
+
+import { menuCategoryGroups, matchesMenuCategory, projectMenuClassification } from "@/data/menuCategories";
 
 import type {
   MenuAddOn,
@@ -55,131 +56,11 @@ type FilterCategory =
 type FirestoreMenuRecord =
   Record<string, unknown>;
 
-const categories:
-  FilterCategory[] = [
-    "ALL",
-    "STARTER",
-    "MAIN DISH",
-    "SOUP",
-    "CHEF'S SPECIAL",
-    "DRINKS",
-    "SNACKS",
-    "PROTEIN",
-    "SAUCE",
-    "VEGAN OPTIONS",
-    "COMBO OPTIONS",
-  ];
-
-const catalogComboIds = new Set(
-  catalogMenuItems
-    .filter((item) => item.category === "COMBO OPTIONS")
-    .map((item) => item.id)
-);
-
-const categoryLabels:
-  Partial<Record<
-    FilterCategory,
-    string
-  >> = {
-    ALL: "All",
-
-    STARTER:
-      "Starters",
-
-    "MAIN DISH":
-      "Main Dishes",
-
-    SOUP:
-      "Soups",
-
-    "CHEF'S SPECIAL":
-      "Chef's Special",
-
-    DRINKS:
-      "Drinks",
-
-    SNACKS:
-      "Snacks",
-
-    PROTEIN:
-      "Proteins",
-
-    SAUCE:
-      "Sauces",
-
-    "VEGAN OPTIONS":
-      "Vegan Options",
-
-    "COMBO OPTIONS":
-      "Combo Options",
-  };
-
-function normalizeCategory(
-  value: unknown
-): MenuCategory {
-  switch (value) {
-    case "STARTER":
-      return "STARTER";
-
-    case "MAIN DISH":
-    case "MAIN DISHES":
-      return "MAIN DISH";
-
-    case "SOUP":
-      return "SOUP";
-
-    case "CHEF'S SPECIAL":
-      return "CHEF'S SPECIAL";
-
-    case "DRINKS":
-      return "DRINKS";
-
-    case "SNACKS":
-      return "SNACKS";
-
-    case "PROTEIN":
-    case "PROTEINS":
-      return "PROTEIN";
-
-    case "SAUCE":
-      return "SAUCE";
-
-    case "SWALLOW/FUFU":
-      return "SWALLOW/FUFU";
-
-    case "VEGAN OPTIONS":
-      return "VEGAN OPTIONS";
-
-    case "COMBO OPTIONS":
-      return "COMBO OPTIONS";
-
-    default:
-      return "MAIN DISH";
-  }
-}
-
-function normalizeTags(
-  value: unknown
-): MenuCategory[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return value
-    .filter(
-      (
-        entry
-      ): entry is string =>
-        typeof entry ===
-        "string"
-    )
-    .map(
-      (entry) =>
-        normalizeCategory(
-          entry
-        )
-    );
-}
+const categories: FilterCategory[] = ["ALL", ...menuCategoryGroups.map(([category]) => category)];
+const catalogComboIds = new Set(catalogMenuItems.filter(item => item.category === "COMBO OPTIONS").map(item => item.id));
+const categoryLabels: Partial<Record<FilterCategory, string>> = {
+  ALL: "All", "CHEF'S SPECIAL": "Chef's Special", ...Object.fromEntries(menuCategoryGroups),
+};
 
 function normalizeSizes(
   value: unknown
@@ -310,17 +191,7 @@ function mapFirestoreMenuItem(
       data.sizes
     );
 
-  const category =
-    normalizeCategory(
-      data.category
-    );
-
-  const tags = normalizeTags(
-    data.tags
-  ).filter(
-    (tag) =>
-      !((id === "jollof-rice" || id === "fried-rice") && tag === "VEGAN OPTIONS")
-  );
+  const classification = projectMenuClassification(id, data);
 
   const addOns =
     normalizeAddOns(
@@ -345,7 +216,7 @@ function mapFirestoreMenuItem(
     name:
       typeof data.name ===
       "string"
-        ? data.name
+        ? (id === "plain-rice" && data.name === "Plain Rice" ? "White Rice" : data.name)
         : "Unnamed Food",
 
     estonianName:
@@ -360,13 +231,12 @@ function mapFirestoreMenuItem(
         ? data.description
         : undefined,
 
-    category,
+    ...classification,
 
     sizes,
 
     addOns,
 
-    tags,
 
     available:
       data.available ===
@@ -396,12 +266,7 @@ function mapFirestoreMenuItem(
       true,
 
     isChefSpecial:
-      data.isChefSpecial ===
-      true,
-
-    isVegan:
-      data.isVegan ===
-      true,
+      classification.isChefSpecial === true || data.isChefSpecial === true,
 
     isCombo:
       data.isCombo ===
@@ -534,15 +399,10 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
             snapshot.docs
               .filter(
                 (menuDocument) => {
-                  const category = normalizeCategory(
-                    menuDocument.data().category
-                  );
+                  const category = projectMenuClassification(menuDocument.id, menuDocument.data()).category;
 
                   return (
-                    !isHiddenMenuCategory(menuDocument.data().category) &&
-                    !legacyDuplicateComboIds.includes(
-                      menuDocument.id as (typeof legacyDuplicateComboIds)[number]
-                    ) &&
+                    !isHiddenMenuRecord(menuDocument.id, menuDocument.data().category) &&
                     (category !== "COMBO OPTIONS" ||
                       catalogComboIds.has(menuDocument.id))
                   );
@@ -557,7 +417,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
               );
 
           const remoteIds = new Set(
-            remoteItems.map((item) => item.id)
+            snapshot.docs.map((item) => item.id)
           );
 
           const items =
@@ -566,7 +426,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
               ...catalogMenuItems.filter(
                 (item) =>
                   !remoteIds.has(item.id) &&
-                  !isHiddenMenuCategory(item.category)
+                  !isHiddenMenuRecord(item.id, item.category)
               ),
             ]
               .filter(
@@ -641,7 +501,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
         case "vegan":
           return {
             title:
-              "Vegan Options",
+              "Vegan Food",
 
             description:
               "Explore dishes marked as vegan options by the restaurant.",
@@ -701,13 +561,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
             "vegan"
           ) {
             matchesSpecialFilter =
-              item.isVegan ===
-                true ||
-              item.category ===
-                "VEGAN OPTIONS" ||
-              item.tags?.includes(
-                "VEGAN OPTIONS"
-              ) === true;
+              matchesMenuCategory(item, "VEGAN OPTIONS");
           }
 
           if (
@@ -724,16 +578,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
               ) === true;
           }
 
-          const matchesCategory =
-            specialFilter
-              ? true
-              : activeCategory ===
-                  "ALL" ||
-                item.category ===
-                  activeCategory ||
-                item.tags?.includes(
-                  activeCategory as MenuCategory
-                ) === true;
+          const matchesCategory = specialFilter || activeCategory === "ALL" || matchesMenuCategory(item, activeCategory);
 
           const matchesSearch =
             !searchValue ||

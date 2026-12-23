@@ -1,4 +1,5 @@
 ﻿import type { MenuCategory, MenuItem } from "@/types/menu";
+import { retiredMenuIds, plainProteinIds, plainProteinItems, isAddOnOnlyMenuItem, projectMenuClassification, MENU_CATEGORY_REVISION } from "@/data/menuCategories";
 import { mergeRequestedMenuAddOns } from "@/data/menuAddOns";
 
 type SizeSeed = [label: string, price?: number];
@@ -7,7 +8,11 @@ type AddOnSeed = [name: string, price?: number];
 export { restaurantDrinkAddOns, restaurantProteinAddOns } from "@/data/menuAddOns";
 
 export function isHiddenMenuCategory(value: unknown) {
-  return value === "SWALLOW/FUFU";
+  return value === "SWALLOW/FUFU" || value === "EXTRA PROTEIN";
+}
+
+export function isHiddenMenuRecord(id: string, category: unknown) {
+  return retiredMenuIds.has(id) || (isAddOnOnlyMenuItem(id, category) && !(category === "EXTRA PROTEIN" && plainProteinIds.has(id))) || (legacyDuplicateComboIds as readonly string[]).includes(id);
 }
 
 // These IDs were an accidental duplicate import of the first six combos.
@@ -52,8 +57,6 @@ function m(
   return {
     id,
     name,
-    category,
-
     sizes: sizes.map(
       ([label, price]) => ({
         label,
@@ -71,6 +74,8 @@ function m(
 
     available,
     ...rest,
+    ...projectMenuClassification(id, { category, ...rest }),
+    menuCategoryRevision: MENU_CATEGORY_REVISION,
   };
 }
 
@@ -224,7 +229,7 @@ export const menuItems: MenuItem[] = [
 
   m(
     "plain-rice",
-    "Plain Rice",
+    "White Rice",
     "MAIN DISH",
     [
       ["Small"],
@@ -1870,7 +1875,13 @@ export const menuItems: MenuItem[] = [
       pricePending: true,
     }
   ),
-];
+  // Newly requested items remain unorderable until the owner sets prices.
+  m("coleslaw", "Coleslaw", "SIDES", [["Regular"]], { available: false, pricePending: true }),
+  m("potato-chips", "Potato Chips", "SIDES", [["Regular"]], { available: false, pricePending: true }),
+  m("tomato-sauce", "Tomato Sauce", "SAUCE", [["Regular"]], { image: "/images/foods/tomato-sauce.webp", available: false, pricePending: true }),
+  m("ketchup", "Ketchup", "SAUCE", [["Regular"]], { available: false, pricePending: true }),
+  ...plainProteinItems.map(([id, name]) => m(id, name, "PROTEIN", [["Regular"]], { available: false, pricePending: true })),
+].filter(item => !retiredMenuIds.has(item.id));
 
 export const menuImageById: Record<string, string> = Object.fromEntries(
   menuItems.flatMap((item) =>

@@ -19,6 +19,7 @@ function load(file) {
   return exports;
 }
 const { menuItems } = load('src/data/menuData.ts');
+const { traditionalSoupIds } = load("src/data/menuCategories.ts");
 const { restaurantDrinkAddOns, restaurantProteinAddOns } = load('src/data/menuAddOns.ts');
 const { buildRequestedMenuPatch, MENU_UPDATE_REVISION } = load('src/data/menuPriceUpdate.ts');
 const byId = new Map(menuItems.map(item => [item.id, item]));
@@ -55,11 +56,11 @@ for (const [id, prices] of Object.entries(expected)) {
 for (const [vegan, normal] of [['vegan-jollof-rice','jollof-rice'],['vegan-fried-rice','fried-rice']]) assert.deepEqual(byId.get(vegan).sizes, byId.get(normal).sizes);
 assert.equal(byId.get('fish-pie').available, false);
 assert.equal(byId.get('chicken-pie').available, false);
-assert.deepEqual(restaurantDrinkAddOns.map(drink => drink.price), [3,3,3,2.45,2.45,2.45,2.45,2.15,3.99,3.99]);
+assert.deepEqual(restaurantDrinkAddOns.map(drink => drink.price), [3,3,3,2.45,2.45,2.45,2.45,2.15,2.15,3.99,3.99]);
 for (const item of menuItems.filter(item => item.category !== 'DRINKS')) {
   for (const drink of restaurantDrinkAddOns) assert.ok(item.addOns.some(addOn => addOn.name === drink.name && addOn.price === drink.price), item.id + ': ' + drink.name);
   assert.equal(new Set(item.addOns.map(addOn => addOn.name.toLowerCase())).size, item.addOns.length);
-  if (item.category === 'SOUP' || item.id === 'ofada-sauce') {
+  if (traditionalSoupIds.has(item.id) || item.id === 'ofada-sauce') {
     for (const protein of restaurantProteinAddOns) assert.ok(item.addOns.some(addOn => addOn.name === protein.name && addOn.price === protein.price), item.id + ': ' + protein.name);
   }
 }
@@ -72,7 +73,7 @@ assert.ok(patch.addOns.some(extra => extra.name === 'Custom Extra'));
 assert.ok(!patch.addOns.some(extra => extra.name === 'Zobo'));
 assert.equal(buildRequestedMenuPatch('jollof-rice', byId.get('jollof-rice'), { ...original, ...patch, menuUpdateRevision: MENU_UPDATE_REVISION }), null, 'Do not overwrite subsequent manual edits');
 for (const id of ['coca-cola-zero','fanta','sprite','water','zobo','ginger-juice','coca-cola-can']) assert.ok(byId.get(id).sizes.every(size => size.price > 0), id);
-console.log('PASS: requested prices, combo availability, pies, vegan matching, all ten drinks, soup/Ofada proteins, preserved custom fields, and repeat-update protection.');
+console.log('PASS: requested prices, combo availability, pies, vegan matching, all eleven drinks, soup/Ofada proteins, preserved custom fields, and repeat-update protection.');
 
 // Apply the real migration against an in-memory Firestore double.
 const rows = new Map([

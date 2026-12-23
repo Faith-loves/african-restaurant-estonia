@@ -34,9 +34,11 @@ import {
 import { db } from "@/lib/firebase/client";
 
 import {
+  isHiddenMenuRecord,
   menuItems as catalogMenuItems,
   menuImageById,
 } from "@/data/menuData";
+import { projectMenuClassification, menuCategoryLabel } from "@/data/menuCategories";
 import MenuItemImage from "@/components/menu/MenuItemImage";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 
@@ -177,7 +179,7 @@ export default function AdminTodayMenu() {
         ),
         (snapshot) => {
           const menuItemsById = new Map<string, TodayMenuItem>(
-            catalogMenuItems.map((item) => [
+            catalogMenuItems.filter(item => !isHiddenMenuRecord(item.id, item.category)).map((item) => [
               item.id,
               {
                 id: item.id,
@@ -194,17 +196,19 @@ export default function AdminTodayMenu() {
 
           snapshot.docs.forEach((menuDocument) => {
             const data = menuDocument.data();
+            if (isHiddenMenuRecord(menuDocument.id, data.category)) {
+              menuItemsById.delete(menuDocument.id);
+              return;
+            }
 
             menuItemsById.set(menuDocument.id, {
               id: menuDocument.id,
               name:
                 typeof data.name === "string"
-                  ? data.name
+                  ? (menuDocument.id === "plain-rice" && data.name === "Plain Rice" ? "White Rice" : data.name)
                   : "Unnamed Food",
               category:
-                typeof data.category === "string"
-                  ? data.category
-                  : undefined,
+                projectMenuClassification(menuDocument.id, data).category,
               image:
                 typeof data.image === "string"
                   ? data.image
@@ -933,7 +937,7 @@ export default function AdminTodayMenu() {
                                 : "text-[#B9472E]"
                             }`}
                           >
-                            {item.category}
+                            {menuCategoryLabel(item.category)}
                           </p>
                         )}
 

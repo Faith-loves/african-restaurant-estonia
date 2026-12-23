@@ -36,15 +36,16 @@ import {
 import { db } from "@/lib/firebase/client";
 
 import {
-  legacyDuplicateComboIds,
-  isHiddenMenuCategory,
+  isHiddenMenuRecord,
   menuItems as catalogMenuItems,
   menuImageById,
 } from "@/data/menuData";
 
+import { menuCategoryGroups, menuCategoryLabel, matchesMenuCategory, projectMenuClassification } from "@/data/menuCategories";
 import AdminFoodForm, {
   AdminFoodItem,
 } from "@/components/admin/AdminFoodForm";
+import ApplyMenuCategories from "@/components/admin/ApplyMenuCategories";
 import ApplyMenuUpdates from "@/components/admin/ApplyMenuUpdates";
 import MenuItemImage from "@/components/menu/MenuItemImage";
 import { useAdminAuth } from "@/context/AdminAuthContext";
@@ -64,7 +65,7 @@ function sortMenuItems(items: AdminFoodItem[]) {
 function getInitialMenuItems() {
   return sortMenuItems(
     catalogMenuItems
-      .filter((item) => !isHiddenMenuCategory(item.category))
+      .filter((item) => !isHiddenMenuRecord(item.id, item.category))
       .map((item) => ({ ...item }))
   );
 }
@@ -76,26 +77,18 @@ function mergeMenuSnapshot(snapshot: QuerySnapshot<DocumentData>) {
 
   snapshot.docs
     .filter((menuDocument) => {
-      const category = menuDocument.data().category;
+      const data = menuDocument.data();
+      const category = projectMenuClassification(menuDocument.id, data).category;
 
-      return (
-        !isHiddenMenuCategory(category) &&
-        !legacyDuplicateComboIds.includes(
-          menuDocument.id as (typeof legacyDuplicateComboIds)[number]
-        ) &&
-        (category !== "COMBO OPTIONS" || catalogComboIds.has(menuDocument.id))
-      );
+      if (isHiddenMenuRecord(menuDocument.id, data.category)) {
+        recordsById.delete(menuDocument.id);
+        return false;
+      }
+      return category !== "COMBO OPTIONS" || catalogComboIds.has(menuDocument.id);
     })
     .forEach((menuDocument) => {
       const data = menuDocument.data();
       const catalogItem = catalogMenuItems.find((item) => item.id === menuDocument.id);
-      const remoteTags = Array.isArray(data.tags)
-        ? data.tags.filter(
-            (tag) =>
-              !((menuDocument.id === "jollof-rice" || menuDocument.id === "fried-rice") && tag === "VEGAN OPTIONS")
-          )
-        : data.tags;
-
       recordsById.set(menuDocument.id, {
         ...catalogItem,
         ...data,
@@ -104,7 +97,8 @@ function mergeMenuSnapshot(snapshot: QuerySnapshot<DocumentData>) {
           typeof data.name === "string" && data.name.trim()
             ? data.name
             : catalogItem?.name ?? "Unnamed Food",
-        tags: remoteTags ?? catalogItem?.tags,
+        ...projectMenuClassification(menuDocument.id, { ...catalogItem, ...data, menuCategoryRevision: data.menuCategoryRevision }),
+        ...(menuDocument.id === "plain-rice" && data.name === "Plain Rice" ? { name: "White Rice" } : {}),
         image:
           menuDocument.id === "puff-puff" || menuDocument.id === "abula" || menuDocument.id === "jollof-rice" || menuDocument.id === "fried-rice" || menuDocument.id === "combo-peppered-fish-plantain-zobo-13"
             ? menuImageById[menuDocument.id]
@@ -293,14 +287,8 @@ export default function AdminMenuManager() {
               .includes(
                 term
               ) ||
-            (
-              item.category ??
-              ""
-            )
-              .toLowerCase()
-              .includes(
-                term
-              )
+            menuCategoryLabel(item.category).toLowerCase().includes(term) ||
+            (item.isVegan === true && "vegan food".includes(term))
           );
         }
       );
@@ -506,6 +494,7 @@ export default function AdminMenuManager() {
 
       <section className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 lg:px-12">
 
+        <ApplyMenuCategories disabled={syncingMenu || Boolean(syncError)} />
         <ApplyMenuUpdates disabled={syncingMenu || Boolean(syncError)} />
 
         {syncError && (
@@ -660,8 +649,16 @@ export default function AdminMenuManager() {
 
               </div>
             ) : (
-              visibleItems.map(
-                (item) => (
+              menuCategoryGroups.map(([category, label]) => {
+                const groupItems = visibleItems.filter(item => matchesMenuCategory(item, category));
+                if (!groupItems.length) return null;
+                return (
+                  <details key={category} open={search.trim() ? true : undefined} className="rounded-2xl border border-[#321B29]/10 bg-white">
+                    <summary className="cursor-pointer rounded-2xl bg-[#FFF8EC] px-4 py-4 font-extrabold text-[#321B29]">
+                      {label} <span className="ml-2 text-xs text-[#321B29]/60">({groupItems.length})</span>
+                    </summary>
+                    <div className="space-y-3 p-3">
+                      {groupItems.map((item) => (
                   <article
                     key={
                       item.id
@@ -712,8 +709,8 @@ export default function AdminMenuManager() {
                           </div>
 
                           <p className="mt-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#321B29]/45">
-                            {item.category ??
-                              "Uncategorised"}
+                            {menuCategoryLabel(item.category)}
+                            {item.isVegan && item.category !== "VEGAN OPTIONS" && " · Vegan"}
                           </p>
 
                           <div className="mt-3 flex flex-wrap gap-2">
@@ -843,8 +840,19 @@ export default function AdminMenuManager() {
                     </div>
 
                   </article>
-                )
-              )
+                      ))}
+                    </div>
+                  </details>
+                );
+              })
+            )}
+            {!showArchived && !search.trim() && (
+              <>
+                <details className="rounded-2xl border border-[#321B29]/10 bg-white">
+                  <summary className="cursor-pointer rounded-2xl bg-[#FFF8EC] px-4 py-4 font-extrabold text-[#321B29]">Swallow / Fufu <span className="ml-2 text-xs text-[#321B29]/60">(add-ons)</span></summary>
+                  <div className="p-4 text-sm text-[#321B29]">Eba, Semo, Pounded Yam, Amala, Plantain Fufu and Cassava Fufu. Manage available portions and prices in the food’s add-ons.</div>
+                </details>
+              </>
             )}
 
           </div>

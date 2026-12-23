@@ -1,4 +1,5 @@
 import type { MenuAddOn } from "@/types/menu";
+import { categoryForItem, traditionalSoupIds } from "@/data/menuCategories";
 
 export const restaurantDrinkAddOns = [
   { name: "Coca-Cola 0.50 L", price: 3 },
@@ -24,6 +25,16 @@ export const restaurantProteinAddOns = [
   { name: "Peppered Pomo (Small)", price: 8.5 },
 ] as const;
 
+export const swallowAddOnNames = ["EBA", "SEMO", "POUNDO", "AMALA", "PLANTAIN FUFU", "CASSAVA FUFU"] as const;
+
+/** Existing per-dish prices win; missing swallow portions remain price pending. */
+export function ensureSwallowAddOns(id: string, category: unknown, existing: readonly MenuAddOn[]) {
+  if (category !== "SOUP" && !traditionalSoupIds.has(id) && categoryForItem(id, category) !== "ASSORTED MEAT & FINGER FOODS") return [...existing];
+  const names = new Set(existing.filter(item => typeof item?.name === "string").map(item => item.name.trim().toUpperCase()));
+  if (names.has("POUNDED YAM")) names.add("POUNDO");
+  return [...existing, ...swallowAddOnNames.filter(name => !names.has(name)).map(name => ({ name }))];
+}
+
 const legacyDrinkNames = new Set([
   "ginger drink",
   "zobo",
@@ -44,10 +55,10 @@ export function mergeRequestedMenuAddOns(id: string, category: string, existing:
     if (legacyDrinkNames.has(key) || (key === "malt" && addOn.price === undefined)) continue;
     merged.set(key, { ...addOn });
   }
-  const proteins = category === "SOUP" || id === "ofada-sauce" || id === "ayamase-sauce"
+  const proteins = category === "SOUP" || traditionalSoupIds.has(id) || id === "ofada-sauce" || id === "ayamase-sauce"
     ? restaurantProteinAddOns : [];
   for (const addOn of [...proteins, ...restaurantDrinkAddOns]) {
     merged.set(addOn.name.toLowerCase(), { ...addOn });
   }
-  return [...merged.values()];
+  return ensureSwallowAddOns(id, category, [...merged.values()]);
 }

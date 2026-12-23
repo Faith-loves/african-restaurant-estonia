@@ -12,6 +12,7 @@ import {
 import {
   legacyDuplicateComboIds,
   menuItems,
+  isHiddenMenuRecord,
 } from "@/data/menuData";
 
 function removeUndefined(
@@ -72,7 +73,8 @@ export async function importMenuToFirestore() {
   const batch =
     writeBatch(db);
 
-  menuItems.forEach(
+  const publicItems = menuItems.filter(item => !isHiddenMenuRecord(item.id, item.category));
+  publicItems.forEach(
     (item) => {
       const itemRef =
         doc(
@@ -118,5 +120,5 @@ export async function importMenuToFirestore() {
 
   await batch.commit();
 
-  return menuItems.length;
+  return publicItems.length;
 }
