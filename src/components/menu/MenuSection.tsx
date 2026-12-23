@@ -467,7 +467,7 @@ function canOrderImmediately(
   );
 }
 
-export default function MenuSection() {
+export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } = {}) {
   const router =
     useRouter();
 
@@ -476,9 +476,11 @@ export default function MenuSection() {
   const { consent } = useAnalyticsConsent();
 
   const specialFilter =
-    searchParams.get(
+    fixedFilter ?? searchParams.get(
       "filter"
     );
+
+  const MenuHeading = fixedFilter ? "h1" : "h2";
 
   const [
     menuItems,
@@ -831,7 +833,7 @@ export default function MenuSection() {
           <Loader2 className="mx-auto h-9 w-9 animate-spin text-[#321B29]" />
 
           <p className="mt-4 text-sm font-bold text-[#321B29]/60">
-            Loading restaurant menu...
+            {fixedFilter === "today" ? "Loading today’s menu..." : "Loading restaurant menu..."}
           </p>
 
         </div>
@@ -849,16 +851,16 @@ export default function MenuSection() {
           <div className="mx-auto max-w-[800px] text-center">
 
             <p className="text-sm font-extrabold uppercase tracking-[0.22em] text-[#B9472E]">
-              Our Menu
+              {fixedFilter ? "African Restaurant Estonia" : "Our Menu"}
             </p>
 
-            <h2 className="mt-2 font-[var(--font-cormorant)] text-4xl font-bold text-[#321B29] sm:text-5xl md:text-6xl">
+            <MenuHeading className="mt-2 font-[var(--font-cormorant)] text-4xl font-bold text-[#321B29] sm:text-5xl md:text-6xl">
 
               {specialFilterDetails
                 ? specialFilterDetails.title
                 : "Find Something You'll Love"}
 
-            </h2>
+            </MenuHeading>
 
             <p className="mx-auto mt-3 max-w-[680px] text-sm font-semibold leading-6 text-[#151313]/65 sm:text-base">
 
