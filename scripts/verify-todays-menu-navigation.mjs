@@ -53,38 +53,100 @@ const items = [
   { id: 'sold-out', name: 'Sold out dish', category: 'MAIN DISH', isTodayMenu: true, available: false, sizes: [{ price: 10 }] },
   { id: 'other', name: 'Other dish', category: 'SIDES', isVegan: true, isTodayMenu: false, available: true, sizes: [{ price: 10 }] },
 ];
-function renderMenu(query, fixedFilter) {
+function renderMenu(query, fixedFilter, fixtureItems = items) {
   let stateIndex = 0;
   const navigations = [];
+  const values = [fixtureItems, false];
   const MenuSection = load('src/components/menu/MenuSection.tsx', {
     react: {
-      useState: value => [stateIndex++ === 0 ? items : stateIndex === 2 ? false : value, () => {}],
+      useState: value => {
+        const index = stateIndex++;
+        if (!(index in values)) values[index] = value;
+        return [values[index], next => { values[index] = next; }];
+      },
       useEffect: () => {}, useMemo: fn => fn(), useRef: value => ({ current: value }),
     },
     'firebase/firestore': {}, 'next/navigation': {
       useRouter: () => ({ push: href => navigations.push(href) }),
       useSearchParams: () => new URLSearchParams(query),
     },
-    'lucide-react': {}, '@/lib/firebase/client': {}, '@/lib/analytics/ga4': {},
+    'lucide-react': {}, '@/lib/firebase/client': {}, '@/lib/analytics/ga4': { menuItemToAnalyticsItem: () => null },
     '@/context/AnalyticsConsentContext': { useAnalyticsConsent: () => ({ consent: false }) },
     '@/data/menuData': { menuItems: [], isHiddenMenuRecord: () => false, menuImageById: {} },
     '@/data/menuCategories': menuCategories,
     'next/dynamic': { default: () => 'FoodDetailsModal' }, './MenuItemImage': { default: 'MenuItemImage' },
   });
-  return { tree: nodes(MenuSection({ fixedFilter })), navigations };
+  function render() {
+    stateIndex = 0;
+    return nodes(MenuSection({ fixedFilter }));
+  }
+  return { tree: render(), navigations, render };
 }
 const today = renderMenu('filter=chef', 'today');
 const todayCards = today.tree.filter(node => node.type === 'article');
 assert.deepEqual(todayCards.map(node => node.key), ['today', 'sold-out']);
 assert.ok(today.tree.some(node => node.type === 'h1' && node.props.children === "Today's Menu"));
-assert.deepEqual(todayCards.map(card => nodes(card).find(node => node.type === 'button').props.disabled), [false, true]);
-const back = today.tree.find(node => node.type === 'button' && node.props.children?.includes('View Full Menu'));
+const chooseButton = nodes(todayCards[0]).find(node => node.type === 'button');
+assert.equal(chooseButton.props.disabled, false);
+assert.equal(chooseButton.props.children, 'Choose');
+assert.ok(!nodes(todayCards[1]).some(node => node.type === 'button'), 'Unavailable foods offer no ordering button');
+chooseButton.props.onClick();
+assert.equal(today.render().find(node => node.type === 'FoodDetailsModal').props.item.id, 'today');
+const back = today.tree.find(node => node.type === 'button' && node.props.children?.includes('Browse Menu Categories'));
 assert.ok(back);
 back.props.onClick();
 assert.deepEqual(today.navigations, ['/menu']);
-assert.equal(renderMenu('', undefined).tree.filter(node => node.type === 'article').length, 3);
+const menu = renderMenu('', undefined);
+const categoryGroup = menu.tree.find(node => node.props?.['aria-label'] === 'Menu categories');
+assert.ok(categoryGroup);
+assert.ok(categoryGroup.props.className.includes('flex-wrap'));
+assert.ok(!categoryGroup.props.className.includes('overflow'));
+const categoryButtons = nodes(categoryGroup).filter(node => node.type === 'button');
+assert.deepEqual(categoryButtons.map(button => button.props.children), [
+  'Assorted Meat & Finger Foods', 'Main Dishes', 'Combo', 'Drinks',
+  'Starters', 'Sauce', 'Vegan Food', 'Protein', 'BBQ', 'Sides', 'Snacks',
+]);
+assert.deepEqual(categoryButtons.filter(button => button.props['aria-pressed']).map(button => button.props.children), ['Main Dishes']);
+assert.deepEqual(menu.tree.filter(node => node.type === 'article').map(node => node.key), ['today', 'sold-out']);
+categoryButtons.find(button => button.props.children === 'Sides').props.onClick();
+const sides = menu.render();
+assert.deepEqual(sides.filter(node => node.type === 'article').map(node => node.key), ['other']);
+assert.deepEqual(sides.filter(node => node.props?.['aria-pressed']).map(node => node.props.children), ['Sides']);
+assert.deepEqual(renderMenu('filter=all', undefined).tree.filter(node => node.type === 'article').map(node => node.key), ['today', 'sold-out']);
+assert.deepEqual(renderMenu('filter=unknown', undefined).tree.filter(node => node.type === 'article').map(node => node.key), ['today', 'sold-out']);
 assert.equal(renderMenu('filter=today', undefined).tree.filter(node => node.type === 'article').length, 2);
 const vegan = renderMenu('filter=vegan', undefined);
 assert.deepEqual(vegan.tree.filter(node => node.type === 'article').map(node => node.key), ['other']);
 assert.ok(renderMenu('', undefined).tree.some(node => node.type === 'button' && node.props.children === 'Sides'));
-console.log('PASS: Today’s Menu links, dedicated route, fixed filter, order availability, full-menu navigation, and legacy filter.');
+console.log('PASS: Today’s Menu links, dedicated route, fixed filter, order availability, category navigation, all 11 visible filters, selected-category results, and legacy filters.');
+
+// Compact cards preserve the actual photo, prices, availability, and the order modal.
+const compact = renderMenu('', undefined, [
+  { ...items[0], description: 'Full original food description', estonianName: 'Estonian name', image: '/images/abacha.webp' },
+  { ...items[1], sizes: [{ price: 10 }, { price: 15 }] },
+  { ...items[1], id: 'unpriced', sizes: [{ label: 'Regular' }], pricePending: true },
+  { ...items[0], id: 'partially-priced', sizes: [{ price: 10 }, { label: 'Large' }], pricePending: true },
+]);
+const compactCards = compact.tree.filter(node => node.type === 'article');
+function cardText(value) {
+  if (Array.isArray(value)) return value.map(cardText).join(' ');
+  if (value && typeof value === 'object') return cardText(value.props?.children);
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+}
+for (const card of compactCards) {
+  const image = nodes(card).find(node => node.type === 'MenuItemImage');
+  assert.ok(image.props.className.includes('h-full w-full'), 'Image wrapper needs a nonzero size');
+  assert.ok(nodes(card).some(node => node.props?.className?.includes('max-h-32')));
+  assert.ok(!cardText(card).includes('Full details will be added'));
+}
+assert.equal(nodes(compactCards[0]).find(node => node.type === 'MenuItemImage').props.image, '/images/abacha.webp');
+const description = nodes(compactCards[0]).find(node => node.type === 'p' && node.props.className.includes('line-clamp-1'));
+assert.ok(description.props.title.includes('Full original food description'));
+assert.ok(cardText(compactCards[0]).includes('€ 10.00'));
+assert.ok(!cardText(compactCards[0]).includes('From'));
+assert.ok(cardText(compactCards[1]).includes('From'));
+assert.equal((cardText(compactCards[1]).match(/Unavailable today/g) || []).length, 1);
+assert.ok(cardText(compactCards[2]).includes('Price pending'));
+assert.ok(cardText(compactCards[3]).includes('Price pending'));
+assert.ok(compactCards.slice(1).every(card => !nodes(card).some(node => node.type === 'button')));
+console.log('PASS: compact cards, one-line descriptions, image dimensions, single availability label, flat and variable prices, pending prices, and safe ordering.');

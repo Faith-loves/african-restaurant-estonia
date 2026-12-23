@@ -121,22 +121,70 @@ assert.equal(rows.get('boiled-yam').category, 'MAIN DISH');
 assert.equal(rows.get('boiled-yam').isVegan, false);
 console.log('PASS: safe saved-data updates, archival without deletion, new items, preserved edits and repeat safety.');
 
-// Render the admin grouping component with its actual catalogue and mocked external dependencies.
-deps.set('react', { useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, useMemo: fn => fn() });
+// Render the interactive admin category buttons with the actual catalogue.
+let stateIndex = 0;
+const values = [];
+deps.set('react', {
+  useState: value => {
+    const index = stateIndex++;
+    if (!(index in values)) values[index] = typeof value === 'function' ? value() : value;
+    return [values[index], next => {
+      values[index] = typeof next === 'function' ? next(values[index]) : next;
+    }];
+  },
+  useEffect: () => {},
+  useMemo: fn => fn(),
+});
 deps.set('next/navigation', { useRouter: () => ({ push() {} }) });
 deps.set('lucide-react', {});
 deps.set('@/context/AdminAuthContext', { useAdminAuth: () => ({ loading: false }) });
 for (const moduleName of ['@/components/admin/AdminFoodForm', '@/components/admin/ApplyMenuCategories', '@/components/admin/ApplyMenuUpdates', '@/components/menu/MenuItemImage']) deps.set(moduleName, { default: moduleName });
 const { default: AdminMenuManager } = load('src/components/admin/AdminMenuManager.tsx');
-const adminTree = nodes(AdminMenuManager());
-const groups = adminTree.filter(node => node.type === 'details');
-assert.equal(groups.length, 12, 'Eleven food sections plus the swallow add-on section');
-const groupLabels = groups.map(group => nodes(group).find(node => node.type === 'summary')?.props.children?.[0]);
-assert.ok(!groupLabels.includes('Extra Protein'));
-const proteinGroup = groups.find(group => nodes(group).find(node => node.type === 'summary')?.props.children?.[0] === 'Protein');
-assert.deepEqual(nodes(proteinGroup).filter(node => node.type === 'article').map(node => node.key).sort(), plainProteinItems.map(([id]) => id).sort());
-const veganGroup = groups.find(group => nodes(group).find(node => node.type === 'summary')?.props.children?.[0] === 'Vegan Food');
-assert.ok(veganGroup);
-assert.ok(nodes(veganGroup).filter(node => node.type === 'article').some(node => node.key === 'fried-yam'));
-assert.ok(!nodes(veganGroup).filter(node => node.type === 'article').some(node => node.key === 'coleslaw'));
-console.log('PASS: actual admin rendering groups the catalogue and lists vegan sides without duplicating stored foods.');
+function render() {
+  stateIndex = 0;
+  return nodes(AdminMenuManager());
+}
+function categoryButtons(tree) {
+  const group = tree.find(node => node.props?.['aria-label'] === 'Menu categories');
+  assert.ok(group);
+  assert.ok(group.props.className.includes('flex-wrap'));
+  return nodes(group).filter(node => node.type === 'button');
+}
+const articleIds = tree => tree.filter(node => node.type === 'article').map(node => node.key).sort();
+let adminTree = render();
+assert.equal(adminTree.filter(node => node.type === 'details').length, 0);
+assert.deepEqual(categoryButtons(adminTree).map(button => button.props.children[0]), menuCategoryGroups.map(([, label]) => label));
+assert.deepEqual(categoryButtons(adminTree).filter(button => button.props['aria-pressed']).map(button => button.key), ['MAIN DISH']);
+assert.deepEqual(articleIds(adminTree), items.filter(item => matchesMenuCategory(item, 'MAIN DISH')).map(item => item.id).sort());
+for (const [category] of menuCategoryGroups) {
+  categoryButtons(adminTree).find(button => button.key === category).props.onClick();
+  adminTree = render();
+  assert.deepEqual(categoryButtons(adminTree).filter(button => button.props['aria-pressed']).map(button => button.key), [category]);
+  assert.deepEqual(articleIds(adminTree), items.filter(item => matchesMenuCategory(item, category)).map(item => item.id).sort(), category);
+}
+categoryButtons(adminTree).find(button => button.key === 'PROTEIN').props.onClick();
+adminTree = render();
+assert.deepEqual(articleIds(adminTree), plainProteinItems.map(([id]) => id).sort());
+const proteinCard = adminTree.find(node => node.type === 'article');
+assert.ok(nodes(proteinCard).some(node => node.props?.label === 'Edit'));
+assert.ok(nodes(proteinCard).some(node => node.props?.label === "Today's Menu"));
+assert.ok(nodes(proteinCard).some(node => node.props?.label === 'Archive'));
+const search = adminTree.find(node => node.type === 'input' && node.props.type === 'search');
+search.props.onChange({ target: { value: 'fried yam' } });
+adminTree = render();
+assert.equal(articleIds(adminTree).length, 0);
+categoryButtons(adminTree).find(button => button.key === 'VEGAN OPTIONS').props.onClick();
+adminTree = render();
+assert.deepEqual(articleIds(adminTree), ['combo-fried-yam-plantain-tomato-zobo-23', 'fried-yam']);
+search.props.onChange({ target: { value: '' } });
+adminTree = render();
+assert.ok(articleIds(adminTree).includes('fried-yam'));
+assert.ok(!articleIds(adminTree).includes('coleslaw'));
+const archivedToggle = adminTree.find(node => node.type === 'button' && nodes(node).some(child => child.props?.children?.includes?.('Archived')));
+assert.ok(archivedToggle);
+archivedToggle.props.onClick();
+adminTree = render();
+assert.equal(articleIds(adminTree).length, 0);
+assert.equal(categoryButtons(adminTree).length, 11);
+assert.ok(adminTree.some(node => node.type === 'h2' && node.props.children === 'Archived Foods'));
+console.log('PASS: all eleven admin category buttons, default selection, category switching, vegan overlap, search, archived view, and management actions.');

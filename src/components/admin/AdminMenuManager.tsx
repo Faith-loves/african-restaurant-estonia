@@ -57,6 +57,8 @@ const catalogComboIds = new Set(
 );
 
 const MENU_LOAD_TIMEOUT_MS = 10_000;
+type FilterCategory = (typeof menuCategoryGroups)[number][0];
+const DEFAULT_CATEGORY: FilterCategory = "MAIN DISH";
 
 function sortMenuItems(items: AdminFoodItem[]) {
   return items.sort((a, b) => a.name.localeCompare(b.name));
@@ -140,6 +142,8 @@ export default function AdminMenuManager() {
     search,
     setSearch,
   ] = useState("");
+
+  const [activeCategory, setActiveCategory] = useState<FilterCategory>(DEFAULT_CATEGORY);
 
   const [
     showArchived,
@@ -297,6 +301,13 @@ export default function AdminMenuManager() {
       search,
       showArchived,
     ]);
+
+  const categoryResults = menuCategoryGroups.map(([category, label]) => ({
+    category,
+    label,
+    items: visibleItems.filter(item => matchesMenuCategory(item, category)),
+  }));
+  const selectedItems = categoryResults.find(group => group.category === activeCategory)?.items ?? [];
 
   const activeItems =
     items.filter(
@@ -618,7 +629,7 @@ export default function AdminMenuManager() {
 
                 <input
                   type="search"
-                  aria-label="Search food menu"
+                  aria-label="Search food across categories"
                   value={search}
                   onChange={(
                     event
@@ -637,28 +648,42 @@ export default function AdminMenuManager() {
 
           </div>
 
+          <div role="group" aria-label="Menu categories" className="mt-6 flex flex-wrap gap-2">
+            {categoryResults.map(({ category, label, items: groupItems }) => {
+              const active = activeCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setActiveCategory(category)}
+                  className={`inline-flex min-h-11 max-w-full flex-wrap items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#321B29] ${
+                    active
+                      ? "border-[#321B29] bg-[#321B29] text-white"
+                      : "border-[#321B29]/15 bg-[#FFF8EC] text-[#321B29] hover:border-[#D89A27]"
+                  }`}
+                >
+                  {label}
+                  <span className={`text-xs ${active ? "text-white/75" : "text-[#321B29]/60"}`}>({groupItems.length})</span>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="mt-6 space-y-3">
-
-            {visibleItems.length ===
-            0 ? (
+            {selectedItems.length === 0 ? (
               <div className="rounded-2xl bg-[#FFF8EC] px-5 py-10 text-center">
-
                 <p className="font-[var(--font-cormorant)] text-2xl font-bold text-[#321B29]">
-                  No food found
+                  No {showArchived ? "archived " : ""}food found in {menuCategoryLabel(activeCategory)}
                 </p>
-
+                {search.trim() && (
+                  <p className="mt-2 text-sm text-[#321B29]/65">
+                    Try another category or clear your search.
+                  </p>
+                )}
               </div>
             ) : (
-              menuCategoryGroups.map(([category, label]) => {
-                const groupItems = visibleItems.filter(item => matchesMenuCategory(item, category));
-                if (!groupItems.length) return null;
-                return (
-                  <details key={category} open={search.trim() ? true : undefined} className="rounded-2xl border border-[#321B29]/10 bg-white">
-                    <summary className="cursor-pointer rounded-2xl bg-[#FFF8EC] px-4 py-4 font-extrabold text-[#321B29]">
-                      {label} <span className="ml-2 text-xs text-[#321B29]/60">({groupItems.length})</span>
-                    </summary>
-                    <div className="space-y-3 p-3">
-                      {groupItems.map((item) => (
+              selectedItems.map((item) => (
                   <article
                     key={
                       item.id
@@ -840,19 +865,12 @@ export default function AdminMenuManager() {
                     </div>
 
                   </article>
-                      ))}
-                    </div>
-                  </details>
-                );
-              })
+              ))
             )}
             {!showArchived && !search.trim() && (
-              <>
-                <details className="rounded-2xl border border-[#321B29]/10 bg-white">
-                  <summary className="cursor-pointer rounded-2xl bg-[#FFF8EC] px-4 py-4 font-extrabold text-[#321B29]">Swallow / Fufu <span className="ml-2 text-xs text-[#321B29]/60">(add-ons)</span></summary>
-                  <div className="p-4 text-sm text-[#321B29]">Eba, Semo, Pounded Yam, Amala, Plantain Fufu and Cassava Fufu. Manage available portions and prices in the food’s add-ons.</div>
-                </details>
-              </>
+              <p className="pt-2 text-sm text-[#321B29]/65">
+                <strong>Swallow / Fufu:</strong> Manage Eba, Semo, Pounded Yam, Amala, Plantain Fufu and Cassava Fufu in each food’s add-ons.
+              </p>
             )}
 
           </div>
