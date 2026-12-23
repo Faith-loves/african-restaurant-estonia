@@ -79,9 +79,25 @@ await checkSave({ image: true, fail: true });
   function nodes(tree) { return Array.isArray(tree) ? tree.flatMap(nodes) : tree && typeof tree === 'object' ? [tree, ...nodes(tree.props?.children)] : []; }
   function render() { index = 0; return nodes(Form({item, onClose() {}})); }
   let tree = render();
+  const pills = tree.find(node => node.props?.['aria-label'] === 'Add-on groups');
+  assert.ok(pills.props.className.includes('flex-nowrap') && pills.props.className.includes('overflow-x-auto'));
+  const groupButtons = nodes(pills).filter(node => node.type === 'button');
+  assert.ok(groupButtons.every(node => node.props.className.includes('rounded-full')));
+  assert.equal(groupButtons.length, 5);
+  assert.ok(!tree.some(node => node.props?.['aria-label'] === 'Cutlery price'));
+  const selectGroup = label => tree.find(node => node.type === 'button' && node.key === label).props.onClick();
+  selectGroup('Cutlery');
+  tree = render();
   const cutlery = tree.find(node => node.props?.['aria-label'] === 'Cutlery price');
   assert.equal(cutlery.props.value, 0.4);
   cutlery.props.onChange({ target: { value: '0.75' } });
+  tree = render();
+  assert.equal(tree.find(node => node.props?.['aria-label'] === 'Cutlery price').props.value, '0.75');
+  selectGroup('Extra Protein');
+  tree = render();
+  assert.ok(!tree.some(node => node.props?.['aria-label'] === 'Cutlery price'));
+  assert.ok(tree.some(node => node.props?.['aria-label'] === 'Goat Meat price'));
+  selectGroup('Cutlery');
   tree = render();
   assert.equal(tree.find(node => node.props?.['aria-label'] === 'Cutlery price').props.value, '0.75');
   await tree.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
