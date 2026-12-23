@@ -49,17 +49,16 @@ import dynamic from "next/dynamic";
 const FoodDetailsModal = dynamic(() => import("./FoodDetailsModal"));
 import MenuItemImage from "./MenuItemImage";
 
-type FilterCategory =
-  | "ALL"
-  | MenuCategory;
+type FilterCategory = (typeof menuCategoryGroups)[number][0];
+const DEFAULT_CATEGORY: FilterCategory = "MAIN DISH";
 
 type FirestoreMenuRecord =
   Record<string, unknown>;
 
-const categories: FilterCategory[] = ["ALL", ...menuCategoryGroups.map(([category]) => category)];
+const categories = menuCategoryGroups.map(([category]) => category);
 const catalogComboIds = new Set(catalogMenuItems.filter(item => item.category === "COMBO OPTIONS").map(item => item.id));
-const categoryLabels: Partial<Record<FilterCategory, string>> = {
-  ALL: "All", "CHEF'S SPECIAL": "Chef's Special", ...Object.fromEntries(menuCategoryGroups),
+const categoryLabels: Partial<Record<MenuCategory, string>> = {
+  "CHEF'S SPECIAL": "Chef's Special", ...Object.fromEntries(menuCategoryGroups),
 };
 
 function normalizeSizes(
@@ -340,10 +339,14 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
     useSearchParams();
   const { consent } = useAnalyticsConsent();
 
+  const requestedFilter = fixedFilter ?? searchParams.get("filter");
   const specialFilter =
-    fixedFilter ?? searchParams.get(
-      "filter"
-    );
+    requestedFilter === "today" ||
+    requestedFilter === "chef" ||
+    requestedFilter === "vegan" ||
+    requestedFilter === "combo"
+      ? requestedFilter
+      : null;
 
   const MenuHeading = fixedFilter ? "h1" : "h2";
 
@@ -368,9 +371,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
     activeCategory,
     setActiveCategory,
   ] =
-    useState<FilterCategory>(
-      "ALL"
-    );
+    useState<FilterCategory>(DEFAULT_CATEGORY);
 
   const [
     search,
@@ -578,7 +579,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
               ) === true;
           }
 
-          const matchesCategory = specialFilter || activeCategory === "ALL" || matchesMenuCategory(item, activeCategory);
+          const matchesCategory = specialFilter !== null || matchesMenuCategory(item, activeCategory);
 
           const matchesSearch =
             !searchValue ||
@@ -615,7 +616,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
     ]);
 
   const analyticsListId = specialFilter || activeCategory.toLowerCase().replaceAll(" ", "-");
-  const analyticsListName = specialFilterDetails?.title || categoryLabels[activeCategory] || "Full menu";
+  const analyticsListName = specialFilterDetails?.title || categoryLabels[activeCategory] || activeCategory;
 
   useEffect(() => {
     if (loading || filteredItems.length === 0) return;
@@ -711,7 +712,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
 
               {specialFilterDetails
                 ? specialFilterDetails.description
-                : "Explore everything African Restaurant Estonia can prepare. Foods not selected for today's service can still be requested for catering, events and gifting."}
+                : "Choose a category to explore our dishes. Foods not selected for today's service can still be requested for catering, events and gifting."}
 
             </p>
 
@@ -729,7 +730,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
                   size={15}
                 />
 
-                View Full Menu
+                Browse Menu Categories
               </button>
             )}
 
@@ -765,7 +766,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
                         event.target.value
                       )
                     }
-                    placeholder="Search jollof, egusi, plantain..."
+                    placeholder={`Search ${specialFilterDetails?.title ?? categoryLabels[activeCategory]}...`}
                     className="w-full bg-transparent text-sm font-semibold text-[#151313] outline-none placeholder:text-[#151313]/40"
                   />
 
@@ -774,47 +775,26 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
               </div>
 
               {!specialFilter && (
-                <div className="no-scrollbar mt-7 overflow-x-auto pb-2">
+                <div role="group" aria-label="Menu categories" className="mx-auto mt-7 flex max-w-[1100px] flex-wrap justify-center gap-2">
 
-                  <div className="mx-auto flex w-max min-w-full justify-start gap-2 lg:justify-center">
-
-                    {categories.map(
-                      (
-                        category
-                      ) => {
-                        const active =
-                          activeCategory ===
-                          category;
-
-                        return (
-                          <button
-                            key={
-                              category
-                            }
-                            type="button"
-                            onClick={() =>
-                              chooseCategory(
-                                category
-                              )
-                            }
-                            className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-bold transition ${
-                              active
-                                ? "bg-[#321B29] text-white"
-                                : "border border-[#321B29]/15 bg-[#FFF8EC] text-[#321B29] hover:border-[#D89A27]"
-                            }`}
-                          >
-                            {
-                              categoryLabels[
-                                category
-                              ]
-                            }
-                          </button>
-                        );
-                      }
-                    )}
-
-                  </div>
-
+                  {categories.map((category) => {
+                    const active = activeCategory === category;
+                    return (
+                      <button
+                        key={category}
+                        type="button"
+                        onClick={() => chooseCategory(category)}
+                        aria-pressed={active}
+                        className={`min-h-11 max-w-full rounded-full border px-4 py-2 text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#321B29] ${
+                          active
+                            ? "border-[#321B29] bg-[#321B29] text-white"
+                            : "border-[#321B29]/15 bg-[#FFF8EC] text-[#321B29] hover:border-[#D89A27]"
+                        }`}
+                      >
+                        {categoryLabels[category]}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -822,170 +802,92 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
               0 ? (
                 <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 
-                  {filteredItems.map(
-                    (item) => {
-                      const startingPrice =
-                        getStartingPrice(
-                          item
-                        );
+                  {filteredItems.map((item) => {
+                    const startingPrice = getStartingPrice(item);
+                    const canChoose = canOrderImmediately(item);
+                    const hasVariablePrice = startingPrice !== null && item.sizes.some(
+                      (size) => typeof size.price === "number" && Number.isFinite(size.price) && size.price > startingPrice
+                    );
+                    const description = [item.estonianName, item.description].filter(Boolean).join(" · ");
+                    const status = canChoose
+                      ? "Available today"
+                      : item.pricePending && startingPrice !== null
+                        ? "Price pending"
+                        : "Unavailable today";
 
-                      const canChoose =
-                        canOrderImmediately(
-                          item
-                        );
+                    return (
+                      <article
+                        key={item.id}
+                        className={`group flex min-w-0 flex-col overflow-hidden rounded-[18px] border bg-[#FFF8EC] shadow-[0_5px_18px_rgba(50,27,41,0.06)] transition duration-300 ${
+                          canChoose
+                            ? item.isVegan
+                              ? "border-[#294B73]/45 hover:border-[#294B73] hover:shadow-md"
+                              : "border-[#321B29]/10 hover:shadow-md"
+                            : "border-[#321B29]/10"
+                        }`}
+                      >
+                        <div className="relative aspect-[2/1] max-h-32 w-full overflow-hidden bg-[#321B29]/5">
+                          <MenuItemImage
+                            name={item.name}
+                            image={item.image || "/images/hero/hero-food.webp"}
+                            className="h-full w-full transition duration-500 group-hover:scale-105"
+                            sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, (max-width: 1279px) 33vw, 25vw"
+                          />
+                          <span
+                            className={`absolute right-2 top-2 rounded-full px-2.5 py-1 text-[10px] font-extrabold shadow-sm ${
+                              canChoose
+                                ? "bg-white text-green-700"
+                                : item.pricePending && startingPrice !== null
+                                  ? "bg-[#D89A27] text-[#321B29]"
+                                  : "bg-[#B9472E] text-white"
+                            }`}
+                          >
+                            {status}
+                          </span>
+                        </div>
 
-                      const selectedToday =
-                        item.isTodayMenu ===
-                        true;
-
-                      return (
-                        <article
-                          key={
-                            item.id
-                          }
-                          className={`group overflow-hidden rounded-[18px] border bg-[#FFF8EC] shadow-[0_5px_18px_rgba(50,27,41,0.06)] transition duration-300 ${
-                            canChoose
-                              ? item.isVegan
-                                ? "border-[#294B73]/45 hover:-translate-y-1 hover:border-[#294B73] hover:shadow-[0_10px_25px_rgba(50,27,41,0.13)]"
-                                : "border-[#321B29]/10 hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(50,27,41,0.13)]"
-                              : "border-[#321B29]/8"
-                          }`}
-                        >
-
-                          <div className="relative h-[145px] overflow-hidden bg-[#321B29]/5">
-
-                            <MenuItemImage
-                              name={item.name}
-                              image={item.image || "/images/hero/hero-food.webp"}
-                              className={`transition duration-500 ${
-                                canChoose
-                                  ? "group-hover:scale-105"
-                                  : "opacity-80"
-                              }`}
-                            />
-
-                            <div className="absolute inset-0 bg-gradient-to-t from-[#321B29]/35 via-transparent to-transparent" />
-
-                            <span
-                              className={`absolute right-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-extrabold shadow-sm ${
-                                canChoose
-                                  ? "bg-white text-green-700"
-                                  : item.pricePending
-                                    ? "bg-[#D89A27] text-[#321B29]"
-                                    : "bg-[#B9472E] text-white"
-                              }`}
-                            >
-                              {canChoose
-                                ? "Available Today"
-                                : item.pricePending
-                                  ? "Price Pending"
-                                  : selectedToday &&
-                                      !item.available
-                                    ? "Not Available Today"
-                                    : "Not Available Today"}
-                            </span>
-
-                          </div>
-
-                          <div className="p-4">
-
-                            <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#B9472E]">
-                              {
-                                categoryLabels[
-                                  item.category
-                                ]
-                              }
+                        <div className="flex flex-1 flex-col gap-2 p-3">
+                          <h3 className="break-words font-[var(--font-cormorant)] text-2xl font-bold leading-tight text-[#321B29]">
+                            {item.name}
+                          </h3>
+                          {description && (
+                            <p title={description} className="line-clamp-1 text-xs font-semibold leading-5 text-[#151313]/65">
+                              {description}
                             </p>
+                          )}
 
-                            <h3 className="mt-1 font-[var(--font-cormorant)] text-[27px] font-bold leading-tight text-[#321B29]">
-                              {
-                                item.name
-                              }
-                            </h3>
-
-                            {item.estonianName && (
-                              <p className="mt-0.5 text-xs font-semibold italic text-[#321B29]/50">
-                                {
-                                  item.estonianName
-                                }
-                              </p>
-                            )}
-
-                            {item.description ? (
-                              <p className="mt-2 line-clamp-2 text-xs font-semibold leading-5 text-[#151313]/65">
-                                {
-                                  item.description
-                                }
-                              </p>
-                            ) : (
-                              <p className="mt-2 line-clamp-2 text-xs font-semibold leading-5 text-[#151313]/45">
-                                Full details will be added once confirmed by the restaurant.
-                              </p>
-                            )}
-
-                            <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#321B29]/10 pt-4">
-
-                              <div className="min-w-[92px] rounded-xl bg-[#D89A27]/15 px-3 py-2">
-
-                                {startingPrice !==
-                                null ? (
-                                  <>
-                                    <p className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-[#321B29]/55">
-                                      From
-                                    </p>
-
-                                    <p className="font-[var(--font-cormorant)] text-[26px] font-bold leading-none text-[#321B29]">
-                                      €
-                                      {startingPrice.toFixed(
-                                        2
-                                      )}
-                                    </p>
-                                  </>
-                                ) : (
-                                  <>
-                                    <p className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-[#321B29]/55">
-                                      Price
-                                    </p>
-
-                                    <p className="text-sm font-extrabold text-[#321B29]">
-                                      Pending
-                                    </p>
-                                  </>
-                                )}
-
-                              </div>
-
+                          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div className="flex flex-wrap items-baseline gap-1 text-[#321B29]">
+                              {startingPrice !== null ? (
+                                <>
+                                  {(hasVariablePrice || item.pricePending) && (
+                                    <span className="text-xs font-semibold text-[#321B29]/65">From</span>
+                                  )}
+                                  <span className="text-xl font-extrabold leading-tight">€{startingPrice.toFixed(2)}</span>
+                                </>
+                              ) : (
+                                <span className="text-sm font-bold">Price pending</span>
+                              )}
+                            </div>
+                            {canChoose ? (
                               <button
                                 type="button"
-                                disabled={
-                                  !canChoose
-                                }
+                                disabled={!canChoose}
                                 onClick={() => selectMenuItem(item)}
-                                className={`rounded-lg px-4 py-2.5 text-xs font-extrabold transition ${
-                                  canChoose
-                                    ? "bg-[#321B29] text-white hover:bg-[#D89A27] hover:text-[#321B29]"
-                                    : "cursor-not-allowed bg-[#321B29]/8 text-[#321B29]/40"
-                                }`}
+                                className="min-h-10 rounded-lg bg-[#321B29] px-4 py-2 text-xs font-extrabold text-white transition hover:bg-[#D89A27] hover:text-[#321B29] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#321B29]"
                               >
-                                {canChoose
-                                  ? "Choose"
-                                  : "Not Available Today"}
+                                Choose
                               </button>
-
-                            </div>
-
-                            {!canChoose && (
-                              <p className="mt-3 text-[11px] font-semibold leading-5 text-[#151313]/45">
-                                This dish may still be requested for catering, events or gifting.
-                              </p>
+                            ) : (
+                              <span title="Catering, events or gifting on request" className="text-xs font-semibold text-[#321B29]/65">
+                                Catering on request
+                              </span>
                             )}
-
                           </div>
-
-                        </article>
-                      );
-                    }
-                  )}
+                        </div>
+                      </article>
+                    );
+                  })}
 
                 </div>
               ) : (

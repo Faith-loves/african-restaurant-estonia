@@ -4,6 +4,7 @@ import Image from "next/image";
 
 import SiteHeader from "@/components/layout/SiteHeader";
 import MenuSection from "@/components/menu/MenuSection";
+import { menuCategoryGroups } from "@/data/menuCategories";
 
 export const metadata: Metadata = {
   title: "Menu",
@@ -43,11 +44,11 @@ function MenuLoading() {
 
         <div className="mx-auto mt-9 h-12 max-w-[660px] animate-pulse rounded-xl bg-[#FFF8EC]" />
 
-        <div className="mt-8 flex gap-2 overflow-hidden">
-          {Array.from({ length: 7 }).map((_, index) => (
+        <div className="mx-auto mt-8 flex max-w-[1100px] flex-wrap justify-center gap-2">
+          {menuCategoryGroups.map(([category]) => (
             <div
-              key={index}
-              className="h-9 w-24 shrink-0 animate-pulse rounded-full bg-[#321B29]/5"
+              key={category}
+              className="h-11 w-24 shrink-0 animate-pulse rounded-full bg-[#321B29]/5"
             />
           ))}
         </div>
@@ -58,13 +59,14 @@ function MenuLoading() {
               key={index}
               className="overflow-hidden rounded-[18px] border border-[#321B29]/10 bg-[#FFF8EC]"
             >
-              <div className="h-[150px] animate-pulse bg-[#321B29]/10" />
-              <div className="p-4">
-                <div className="h-3 w-20 animate-pulse rounded bg-[#B9472E]/10" />
-                <div className="mt-3 h-7 w-3/4 animate-pulse rounded bg-[#321B29]/10" />
-                <div className="mt-3 h-4 w-full animate-pulse rounded bg-[#321B29]/5" />
-                <div className="mt-2 h-4 w-4/5 animate-pulse rounded bg-[#321B29]/5" />
-                <div className="mt-5 h-12 animate-pulse rounded-xl bg-[#D89A27]/10" />
+              <div className="aspect-[2/1] max-h-32 w-full animate-pulse bg-[#321B29]/10" />
+              <div className="space-y-2 p-3">
+                <div className="h-6 w-3/4 animate-pulse rounded bg-[#321B29]/10" />
+                <div className="h-4 w-full animate-pulse rounded bg-[#321B29]/5" />
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <div className="h-6 w-20 animate-pulse rounded bg-[#321B29]/10" />
+                  <div className="h-10 w-20 animate-pulse rounded-lg bg-[#D89A27]/10" />
+                </div>
               </div>
             </div>
           ))}
