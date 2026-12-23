@@ -16,7 +16,8 @@ import {
 import { MenuItem } from "@/types/menu";
 import { CartItem } from "@/types/cart";
 import { useCart } from "@/context/CartContext";
-import { restaurantDrinkAddOns } from "@/data/menuData";
+import { canonicalAddOnName, getMenuAddOnGroups } from "@/data/menuAddOnGroups";
+import { addOnCost, addOnQuantity, MAX_ADD_ON_QUANTITY } from "@/lib/cartAddOns";
 import { menuItemToAnalyticsItem, trackEcommerceEvent } from "@/lib/analytics/ga4";
 import { useAnalyticsConsent } from "@/context/AnalyticsConsentContext";
 
@@ -86,7 +87,7 @@ export default function FoodDetailsModal({
   const [
     selectedAddOns,
     setSelectedAddOns,
-  ] = useState<string[]>([]);
+  ] = useState<Record<string, number>>({});
 
   const [
     quantity,
@@ -107,22 +108,8 @@ export default function FoodDetailsModal({
       [item]
     );
 
-  const validAddOns =
-    useMemo<PricedAddOn[]>(
-      () => {
-        if (
-          !item ||
-          !item.addOns
-        ) {
-          return [];
-        }
-
-        return item.addOns.filter(
-          hasValidAddOnPrice
-        );
-      },
-      [item]
-    );
+  const addOnGroups = useMemo(() => item ? getMenuAddOnGroups(item) : [], [item]);
+  const validAddOns = useMemo(() => addOnGroups.flatMap(group => group.items).filter(hasValidAddOnPrice), [addOnGroups]);
 
   useEffect(() => {
     if (!item) {
@@ -150,24 +137,10 @@ export default function FoodDetailsModal({
           : 0
       );
 
-      const existingAddOns =
-        editingItem.addOns
-          .map(
-            (addOn) =>
-              addOn.name
-          )
-          .filter(
-            (name) =>
-              validAddOns.some(
-                (addOn) =>
-                  addOn.name ===
-                  name
-              )
-          );
-
-      setSelectedAddOns(
-        existingAddOns
-      );
+      const existingAddOns = Object.fromEntries(editingItem.addOns
+        .filter(addOn => validAddOns.some(option => option.name === canonicalAddOnName(addOn.name)))
+        .map(addOn => [canonicalAddOnName(addOn.name), Math.min(MAX_ADD_ON_QUANTITY, Math.max(1, addOnQuantity(addOn)))]));
+      setSelectedAddOns(existingAddOns);
 
       setQuantity(
         Math.min(
@@ -180,7 +153,7 @@ export default function FoodDetailsModal({
       );
       } else {
         setSelectedSizeIndex(0);
-        setSelectedAddOns([]);
+        setSelectedAddOns({});
         setQuantity(1);
       }
     });
@@ -211,34 +184,9 @@ export default function FoodDetailsModal({
       selectedSizeIndex
     ];
 
-  const chosenAddOns =
-    useMemo<PricedAddOn[]>(
-      () => {
-        return validAddOns.filter(
-          (addOn) =>
-            selectedAddOns.includes(
-              addOn.name
-            )
-        );
-      },
-      [
-        validAddOns,
-        selectedAddOns,
-      ]
-    );
-
-  const drinkAddOnNames = useMemo<Set<string>>(
-    () => new Set<string>(restaurantDrinkAddOns.map((drink) => drink.name)),
-    []
-  );
-
-  const extraAddOns = validAddOns.filter(
-    (addOn) => !drinkAddOnNames.has(addOn.name)
-  );
-
-  const drinkAddOns = (item?.addOns ?? []).filter(
-    (addOn) => drinkAddOnNames.has(addOn.name)
-  );
+  const chosenAddOns = useMemo(() => validAddOns
+    .filter(addOn => (selectedAddOns[addOn.name] ?? 0) > 0)
+    .map(addOn => ({ ...addOn, quantity: selectedAddOns[addOn.name] })), [validAddOns, selectedAddOns]);
 
   const total =
     useMemo(() => {
@@ -253,7 +201,7 @@ export default function FoodDetailsModal({
             addOn
           ) =>
             sum +
-            addOn.price,
+            addOnCost(addOn),
           0
         );
 
@@ -279,26 +227,15 @@ export default function FoodDetailsModal({
   const currentItem = item;
 
   const canOrder =
-    currentItem.available &&
+    currentItem.available && currentItem.isTodayMenu === true && currentItem.pricePending !== true && currentItem.archived !== true &&
     Boolean(selectedSize) &&
     total > 0;
 
-  function toggleAddOn(
-    name: string
-  ) {
-    setSelectedAddOns(
-      (current) =>
-        current.includes(name)
-          ? current.filter(
-              (addOnName) =>
-                addOnName !==
-                name
-            )
-          : [
-              ...current,
-              name,
-            ]
-    );
+  function changeAddOnQuantity(name: string, delta: number) {
+    setSelectedAddOns(current => ({
+      ...current,
+      [name]: Math.max(0, Math.min(MAX_ADD_ON_QUANTITY, (current[name] ?? 0) + delta)),
+    }));
   }
 
   function decreaseQuantity() {
@@ -358,6 +295,7 @@ export default function FoodDetailsModal({
 
             price:
               addOn.price,
+            quantity: addOn.quantity,
           })
         ),
 
@@ -525,89 +463,42 @@ export default function FoodDetailsModal({
             </div>
           )}
 
-          {/* EXTRAS */}
-          {validAddOns.length >
-            0 &&
-            validSizes.length >
-              0 && (
-              <div className="mt-6">
-
-                <p className="mt-1 text-xs font-semibold text-[#151313]/50">
-                  Optional
-                </p>
-
-                {extraAddOns.length > 0 && (
-                  <div>
-                    <h3 className="font-[var(--font-cormorant)] text-2xl font-bold text-[#321B29]">
-                      Add Extras
-                    </h3>
-
-                    <div className="mt-3 grid gap-2">
-                      {extraAddOns.map((addOn) => {
-                        const selected = selectedAddOns.includes(addOn.name);
-
-                        return (
-                          <button
-                            key={addOn.name}
-                            type="button"
-                            onClick={() => toggleAddOn(addOn.name)}
-                            className={`flex items-center justify-between rounded-xl border px-4 py-3 transition ${
-                              selected
-                                ? "border-[#D89A27] bg-[#D89A27]/15"
-                                : "border-[#321B29]/10 bg-white hover:border-[#D89A27]"
-                            }`}
-                          >
-                            <span className="font-bold text-[#321B29]">{addOn.name}</span>
-                            <span className="font-extrabold text-[#B9472E]">+€{addOn.price.toFixed(2)}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+          {addOnGroups.length > 0 && validSizes.length > 0 && (
+            <section className="mt-5 space-y-2">
+              <h3 className="font-[var(--font-cormorant)] text-2xl font-bold text-[#321B29]">Add-ons</h3>
+              <p className="text-xs font-semibold text-[#151313]/65">Optional · quantities per meal</p>
+              {addOnGroups.map(group => (
+                <details key={group.label} className="rounded-xl border border-[#321B29]/15 bg-white">
+                  <summary className="cursor-pointer rounded-xl bg-[#FFF8EC] px-4 py-3 text-sm font-bold text-[#321B29]">
+                    {group.label}
+                    <span className="ml-2 text-xs text-[#321B29]/60">
+                      ({group.items.reduce((sum, addOn) => sum + (selectedAddOns[addOn.name] ?? 0), 0)} selected)
+                    </span>
+                  </summary>
+                  <div className="divide-y divide-[#321B29]/10 px-3">
+                    {group.items.map(addOn => {
+                      const count = selectedAddOns[addOn.name] ?? 0;
+                      const priced = hasValidAddOnPrice(addOn);
+                      return (
+                        <div key={addOn.name} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-bold text-[#321B29]">{addOn.name}</p>
+                            <p className="text-xs font-semibold text-[#B9472E]">{priced ? `€${addOn.price.toFixed(2)} each` : "Price pending"}</p>
+                            {priced && count > 0 && <p className="text-xs font-bold text-[#321B29]">€{addOnCost({price: addOn.price, quantity: count}).toFixed(2)}</p>}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button type="button" aria-label={`Decrease ${addOn.name}`} disabled={!priced || count === 0} onClick={() => changeAddOnQuantity(addOn.name, -1)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#321B29]/15 text-[#321B29] disabled:opacity-30"><Minus size={16}/></button>
+                            <span aria-live="polite" className="w-6 text-center text-sm font-bold text-[#321B29]">{count}</span>
+                            <button type="button" aria-label={`Increase ${addOn.name}`} disabled={!priced || count >= MAX_ADD_ON_QUANTITY} onClick={() => changeAddOnQuantity(addOn.name, 1)} className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#321B29] text-white disabled:opacity-30"><Plus size={16}/></button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                )}
-
-                {drinkAddOns.length > 0 && (
-                  <div className={extraAddOns.length > 0 ? "mt-5" : ""}>
-                    <h3 className="font-[var(--font-cormorant)] text-2xl font-bold text-[#321B29]">
-                      Drinks
-                    </h3>
-
-                    <p className="mt-1 text-xs font-semibold text-[#151313]/50">
-                      Choose a drink to add to your meal
-                    </p>
-
-                    <div className="mt-3 grid gap-2">
-                      {drinkAddOns.map((addOn) => {
-                        const selected = selectedAddOns.includes(addOn.name);
-                        const selectable = hasValidAddOnPrice(addOn);
-
-                        return (
-                          <button
-                            key={addOn.name}
-                            type="button"
-                            disabled={!selectable}
-                            onClick={() => selectable && toggleAddOn(addOn.name)}
-                            className={`flex items-center justify-between rounded-xl border px-4 py-3 transition ${
-                              selected
-                                ? "border-[#D89A27] bg-[#D89A27]/15"
-                                : selectable
-                                  ? "border-[#321B29]/10 bg-white hover:border-[#D89A27]"
-                                  : "cursor-not-allowed border-[#321B29]/10 bg-[#321B29]/5 opacity-70"
-                            }`}
-                          >
-                            <span className="font-bold text-[#321B29]">{addOn.name}</span>
-                            <span className="font-extrabold text-[#B9472E]">
-                              {selectable ? `+€${addOn.price.toFixed(2)}` : "Price Pending"}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-              </div>
-            )}
+                </details>
+              ))}
+            </section>
+          )}
 
           {/* QUANTITY */}
           {validSizes.length >

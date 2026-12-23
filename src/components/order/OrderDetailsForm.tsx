@@ -1,6 +1,8 @@
 ﻿"use client";
 
 import Link from "next/link";
+import { addOnCost, addOnLabel } from "@/lib/cartAddOns";
+
 import { useRouter } from "next/navigation";
 
 import {
@@ -532,7 +534,7 @@ export default function OrderDetailsForm() {
                 const addOnTotal =
                   item.addOns.reduce(
                     (sum, addOn) =>
-                      sum + addOn.price,
+                      sum + addOnCost(addOn),
                     0
                   );
 
@@ -571,7 +573,7 @@ export default function OrderDetailsForm() {
                         {item.addOns
                           .map(
                             (addOn) =>
-                              addOn.name
+                              addOnLabel(addOn)
                           )
                           .join(", ")}
                       </p>

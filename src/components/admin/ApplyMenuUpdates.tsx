@@ -28,14 +28,16 @@ export default function ApplyMenuUpdates({ disabled }: { disabled: boolean }) {
   }
 
   return (
-    <aside className="mb-6 rounded-2xl border border-[#D89A27]/40 bg-[#D89A27]/10 p-5">
-      <p className="font-extrabold text-[#321B29]">Requested prices, drinks and protein extras</p>
-      <p className="mt-2 text-sm leading-6 text-[#321B29]/75">Apply the requested price and availability changes to the saved menu used by customers and checkout. Photos and descriptions are preserved. Applying again will keep later manual edits.</p>
-      <button type="button" disabled={disabled || applying} onClick={() => void apply()} className="mt-4 min-h-11 rounded-xl bg-[#321B29] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#D89A27] hover:text-[#321B29] disabled:cursor-wait disabled:opacity-50">
+    <aside className="mb-3 flex flex-col gap-2 rounded-xl border border-[#D89A27]/40 bg-[#D89A27]/10 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div className="min-w-0">
+        <p className="text-sm font-extrabold text-[#321B29]">Requested prices, drinks and protein extras</p>
+        <p className="mt-0.5 text-xs leading-5 text-[#321B29]/75">Apply price and availability updates without overwriting later edits or photos.</p>
+        {message && <p role="status" className="mt-1 text-xs font-bold text-[#321B29]">{message}</p>}
+        {error && <p role="alert" className="mt-1 text-xs font-bold text-[#B9472E]">{error}</p>}
+      </div>
+      <button type="button" disabled={disabled || applying} onClick={() => void apply()} className="shrink-0 self-start sm:self-center min-h-11 rounded-xl bg-[#321B29] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#D89A27] hover:text-[#321B29] disabled:cursor-wait disabled:opacity-50">
         {applying ? "Applying menu updates…" : "Apply menu updates"}
       </button>
-      {message && <p role="status" className="mt-3 text-sm font-bold text-[#321B29]">{message}</p>}
-      {error && <p role="alert" className="mt-3 text-sm font-bold text-[#B9472E]">{error}</p>}
     </aside>
   );
 }

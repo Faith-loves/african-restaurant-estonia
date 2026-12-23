@@ -9,13 +9,16 @@ import {
   sendRestaurantOrderEmail,
 } from "@/lib/email/orderEmails";
 import { createAdminNotification } from "@/lib/admin/notifications";
-import { retiredMenuIds, isAddOnOnlyMenuItem } from "@/data/menuCategories";
+import { retiredMenuIds, isAddOnOnlyMenuItem, projectMenuClassification } from "@/data/menuCategories";
+import { canonicalAddOnName, getMenuAddOns } from "@/data/menuAddOnGroups";
+import { addOnCost, MAX_ADD_ON_QUANTITY } from "@/lib/cartAddOns";
 import { allowPublicMutation } from "@/lib/server/rateLimit";
 import { getGuestTokenFromRequest, hashGuestToken } from "@/lib/server/guestSession";
 
 type SubmittedAddOn = {
   name?: unknown;
   price?: unknown;
+  quantity?: unknown;
 };
 
 type SubmittedCartItem = {
@@ -69,6 +72,10 @@ type FirestoreMenuAddOn = {
 
 type FirestoreMenuItem = {
   category?: unknown;
+  isVegan?: unknown;
+  isSoup?: unknown;
+  menuCategoryRevision?: unknown;
+  tags?: unknown;
   name?: unknown;
   estonianName?: unknown;
   sizes?: FirestoreMenuSize[];
@@ -93,6 +100,7 @@ type ValidatedOrderItem = {
   addOns: {
     name: string;
     price: number;
+    quantity: number;
   }[];
 
   quantity: number;
@@ -690,18 +698,17 @@ export async function POST(
           ? submittedItem.addOns
           : [];
 
-      const menuAddOns =
-        Array.isArray(
-          menuItem.addOns
-        )
-          ? menuItem.addOns
-          : [];
-
-      const validatedAddOns:
-        {
-          name: string;
-          price: number;
-        }[] = [];
+      const classification = projectMenuClassification(menuItemId, { ...menuItem });
+      const menuAddOns = getMenuAddOns({
+        id: menuItemId,
+        name: menuName,
+        category: menuItem.category === "SOUP" ? "SOUP" : classification.category,
+        isVegan: classification.isVegan,
+        isSoup: classification.isSoup,
+        addOns: (Array.isArray(menuItem.addOns) ? menuItem.addOns : []).filter((addOn): addOn is { name: string; price?: number } =>
+          !!addOn && typeof addOn.name === "string" && (addOn.price === undefined || typeof addOn.price === "number")),
+      });
+      const validatedAddOns: { name: string; price: number; quantity: number }[] = [];
 
       const usedAddOnNames =
         new Set<string>();
@@ -710,11 +717,14 @@ export async function POST(
         const requestedAddOn
         of requestedAddOns
       ) {
-        const requestedName =
-          cleanText(
-            requestedAddOn.name,
-            160
-          );
+        if (!requestedAddOn || typeof requestedAddOn !== "object") {
+          return NextResponse.json({ error: "Invalid add-on.", menuItemId }, { status: 400 });
+        }
+        const requestedName = cleanText(requestedAddOn.name, 160);
+        const addOnQuantity = requestedAddOn.quantity === undefined ? 1 : requestedAddOn.quantity;
+        if (typeof addOnQuantity !== "number" || !Number.isInteger(addOnQuantity) || addOnQuantity < 1 || addOnQuantity > MAX_ADD_ON_QUANTITY) {
+          return NextResponse.json({ error: "Invalid add-on quantity.", menuItemId }, { status: 400 });
+        }
 
         if (!requestedName) {
           return NextResponse.json(
@@ -730,16 +740,14 @@ export async function POST(
         }
 
         const normalisedName =
-          normaliseLabel(
-            requestedName
-          );
+          normaliseLabel(canonicalAddOnName(requestedName));
 
         if (
           usedAddOnNames.has(
             normalisedName
           )
         ) {
-          continue;
+          return NextResponse.json({ error: "Duplicate add-on.", menuItemId }, { status: 400 });
         }
 
         const matchingAddOn =
@@ -797,6 +805,7 @@ export async function POST(
             roundCurrency(
               matchingAddOn.price
             ),
+          quantity: addOnQuantity,
         });
       }
 
@@ -807,7 +816,7 @@ export async function POST(
             addOn
           ) =>
             total +
-            addOn.price,
+            addOnCost(addOn),
           0
         );
 

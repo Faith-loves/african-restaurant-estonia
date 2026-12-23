@@ -1,5 +1,5 @@
 import type { MenuAddOn } from "@/types/menu";
-import { categoryForItem, traditionalSoupIds } from "@/data/menuCategories";
+import { traditionalSoupIds } from "@/data/menuCategories";
 
 export const restaurantDrinkAddOns = [
   { name: "Coca-Cola 0.50 L", price: 3 },
@@ -29,7 +29,7 @@ export const swallowAddOnNames = ["EBA", "SEMO", "POUNDO", "AMALA", "PLANTAIN FU
 
 /** Existing per-dish prices win; missing swallow portions remain price pending. */
 export function ensureSwallowAddOns(id: string, category: unknown, existing: readonly MenuAddOn[]) {
-  if (category !== "SOUP" && !traditionalSoupIds.has(id) && categoryForItem(id, category) !== "ASSORTED MEAT & FINGER FOODS") return [...existing];
+  if (category !== "SOUP" && !traditionalSoupIds.has(id)) return [...existing];
   const names = new Set(existing.filter(item => typeof item?.name === "string").map(item => item.name.trim().toUpperCase()));
   if (names.has("POUNDED YAM")) names.add("POUNDO");
   return [...existing, ...swallowAddOnNames.filter(name => !names.has(name)).map(name => ({ name }))];

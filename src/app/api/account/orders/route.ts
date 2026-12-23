@@ -1,3 +1,4 @@
+import { addOnLabel } from "@/lib/cartAddOns";
 import { NextResponse } from "next/server";
 
 import { adminAuth, adminDb } from "@/lib/firebase/admin";
@@ -55,7 +56,7 @@ export async function GET(request: Request) {
                 ? (item.size as Record<string, unknown>).label
                 : null,
               addOns: Array.isArray(item.addOns)
-                ? item.addOns.map((addOn: Record<string, unknown>) => typeof addOn.name === "string" ? addOn.name : "").filter(Boolean)
+                ? item.addOns.map((addOn: Record<string, unknown>) => typeof addOn.name === "string" ? addOnLabel({ name: addOn.name, quantity: typeof addOn.quantity === "number" ? addOn.quantity : 1 }) : "").filter(Boolean)
                 : [],
               lineTotal: typeof item.lineTotal === "number" ? item.lineTotal : null,
             }))

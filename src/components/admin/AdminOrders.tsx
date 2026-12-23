@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import { addOnCost, addOnLabel } from "@/lib/cartAddOns";
+
 import { useEffect, useMemo, useState } from "react";
 import {
   collection,
@@ -45,6 +47,7 @@ type NotificationStatus = {
 type OrderAddOn = {
   name: string;
   price: number;
+  quantity?: number;
 };
 
 type OrderItem = {
@@ -1267,8 +1270,8 @@ function OrderCard({
                                 (
                                   addOn
                                 ) =>
-                                  `${addOn.name} (${formatMoney(
-                                    addOn.price,
+                                  `${addOnLabel(addOn)} (${formatMoney(
+                                    addOnCost(addOn),
                                     order.currency
                                   )})`
                               )

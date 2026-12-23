@@ -1,3 +1,4 @@
+import { addOnCost, addOnLabel } from "@/lib/cartAddOns";
 import {
   EMAIL_FROM,
   resend,
@@ -13,6 +14,7 @@ type OrderEmailItem = {
   addOns: {
     name: string;
     price: number;
+    quantity?: number;
   }[];
   quantity: number;
   lineTotal: number;
@@ -63,7 +65,7 @@ function createItemsHtml(
               Extras: ${item.addOns
                 .map(
                   (addOn) =>
-                    `${escapeHtml(addOn.name)} (+€${addOn.price.toFixed(2)})`
+                    `${escapeHtml(addOnLabel(addOn))} (+€${addOnCost(addOn).toFixed(2)})`
                 )
                 .join(", ")}
             </div>

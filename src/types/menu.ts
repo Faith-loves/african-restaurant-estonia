@@ -54,6 +54,7 @@ export type MenuItem = {
   isChefSpecial?: boolean;
 
   isVegan?: boolean;
+  isSoup?: boolean;
 
   isCombo?: boolean;
 

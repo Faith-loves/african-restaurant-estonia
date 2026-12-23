@@ -1,3 +1,4 @@
+import { addOnCost } from "@/lib/cartAddOns";
 import type { CartItem } from "@/types/cart";
 import type { MenuItem } from "@/types/menu";
 
@@ -111,7 +112,7 @@ export function trackAnalyticsEvent(name: AnalyticsEventName, parameters: Record
 }
 
 export function cartItemToAnalyticsItem(item: Pick<CartItem, "menuItemId" | "name" | "size" | "addOns" | "quantity">): EcommerceItem {
-  const addOnTotal = item.addOns.reduce((sum, addOn) => sum + addOn.price, 0);
+  const addOnTotal = item.addOns.reduce((sum, addOn) => sum + addOnCost(addOn), 0);
 
   return {
     item_id: item.menuItemId,

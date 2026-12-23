@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import { addOnCost, addOnLabel } from "@/lib/cartAddOns";
+
 import {
   Minus,
   Pencil,
@@ -11,7 +13,6 @@ import {
 
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -20,7 +21,10 @@ import { useRouter } from "next/navigation";
 
 import { useCart } from "@/context/CartContext";
 import { CartItem } from "@/types/cart";
-import { menuItems } from "@/data/menuData";
+import { doc, getDocFromServer } from "firebase/firestore";
+import { db } from "@/lib/firebase/client";
+import { projectMenuClassification } from "@/data/menuCategories";
+import type { MenuItem } from "@/types/menu";
 import { cartItemToAnalyticsItem, trackEcommerceEvent } from "@/lib/analytics/ga4";
 import { useAnalyticsConsent } from "@/context/AnalyticsConsentContext";
 
@@ -62,18 +66,36 @@ export default function CartDrawer() {
     wasAnalyticsAccepted.current = consent === "accepted";
   }, [consent, isCartOpen, items, subtotal]);
 
-  const menuItemBeingEdited = useMemo(() => {
-    if (!editingItem) {
-      return null;
-    }
+  const [menuItemBeingEdited, setMenuItemBeingEdited] = useState<MenuItem | null>(null);
+  const [editError, setEditError] = useState("");
+  const [loadingEdit, setLoadingEdit] = useState(false);
 
-    return (
-      menuItems.find(
-        (menuItem) =>
-          menuItem.id === editingItem.menuItemId
-      ) || null
-    );
-  }, [editingItem]);
+  async function editCartItem(cartItem: CartItem) {
+    if (loadingEdit) return;
+    setLoadingEdit(true);
+    setEditError("");
+    try {
+      const snapshot = await getDocFromServer(doc(db, "menuItems", cartItem.menuItemId));
+      if (!snapshot.exists()) throw new Error("Missing saved food");
+      const data = snapshot.data();
+      const food = {
+        ...data,
+        ...projectMenuClassification(snapshot.id, data),
+        id: snapshot.id,
+        name: typeof data.name === "string" ? data.name : cartItem.name,
+        sizes: Array.isArray(data.sizes) ? data.sizes : [],
+        addOns: Array.isArray(data.addOns) ? data.addOns : [],
+        available: data.available === true,
+      } as MenuItem;
+      setMenuItemBeingEdited(food);
+      setEditingItem(cartItem);
+      closeCart();
+    } catch {
+      setEditError("Unable to load the current food prices. Please try editing again.");
+    } finally {
+      setLoadingEdit(false);
+    }
+  }
 
   if (!isCartOpen && !editingItem) {
     return null;
@@ -163,7 +185,7 @@ export default function CartDrawer() {
                       const addOnTotal =
                         item.addOns.reduce(
                           (sum, addOn) =>
-                            sum + addOn.price,
+                            sum + addOnCost(addOn),
                           0
                         );
 
@@ -193,10 +215,8 @@ export default function CartDrawer() {
                             <div className="flex shrink-0 items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  closeCart();
-                                  setEditingItem(item);
-                                }}
+                                disabled={loadingEdit}
+                                onClick={() => void editCartItem(item)}
                                 className="flex h-8 w-8 items-center justify-center rounded-full bg-[#D89A27]/15 text-[#321B29] transition hover:bg-[#D89A27]"
                                 aria-label={`Edit ${item.name}`}
                               >
@@ -225,7 +245,7 @@ export default function CartDrawer() {
                                     key={addOn.name}
                                     className="rounded-full bg-[#FFF8EC] px-2.5 py-1 text-[10px] font-bold text-[#321B29]/70"
                                   >
-                                    + {addOn.name}
+                                    + {addOnLabel(addOn)}
                                   </span>
                                 )
                               )}
@@ -320,6 +340,12 @@ export default function CartDrawer() {
         </div>
       )}
 
+      {editError && isCartOpen && (
+        <div role="alert" className="fixed bottom-4 right-4 z-[155] max-w-[360px] rounded-xl bg-[#321B29] p-4 text-sm font-bold text-white">
+          {editError} <button type="button" onClick={() => setEditError("")} aria-label="Dismiss error" className="ml-2">×</button>
+        </div>
+      )}
+      {loadingEdit && isCartOpen && <div role="status" className="fixed bottom-4 right-4 z-[155] rounded-lg bg-[#321B29] p-3 text-sm text-white">Loading current prices…</div>}
       {/* EDIT MEAL MODAL */}
       {editingItem &&
         menuItemBeingEdited && (
@@ -328,6 +354,7 @@ export default function CartDrawer() {
             editingItem={editingItem}
             onClose={() => {
               setEditingItem(null);
+              setMenuItemBeingEdited(null);
               openCart();
             }}
           />
