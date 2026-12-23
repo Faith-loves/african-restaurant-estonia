@@ -3,8 +3,8 @@ import type { MenuCategory } from "@/types/menu";
 export const MENU_CATEGORY_REVISION = "owner-category-groups-v1";
 
 export const menuCategoryGroups = [
-  ["ASSORTED MEAT & FINGER FOODS", "Assorted Meat & Finger Foods"],
   ["MAIN DISH", "Main Dishes"],
+  ["ASSORTED MEAT & FINGER FOODS", "Assorted Meat & Finger Foods"],
   ["COMBO OPTIONS", "Combo"],
   ["DRINKS", "Drinks"],
   ["STARTER", "Starters"],

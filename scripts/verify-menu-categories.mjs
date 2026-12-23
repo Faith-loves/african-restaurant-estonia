@@ -147,13 +147,17 @@ function render() {
 function categoryButtons(tree) {
   const group = tree.find(node => node.props?.['aria-label'] === 'Menu categories');
   assert.ok(group);
-  assert.ok(group.props.className.includes('flex-wrap'));
-  return nodes(group).filter(node => node.type === 'button');
+  assert.ok(group.props.className.includes('flex-nowrap'));
+  assert.ok(group.props.className.includes('overflow-x-auto'));
+  const buttons = nodes(group).filter(node => node.type === 'button');
+  assert.ok(buttons.every(button => ['shrink-0', 'whitespace-nowrap', 'text-xs', 'sm:min-h-8'].every(token => button.props.className.includes(token))));
+  return buttons;
 }
 const articleIds = tree => tree.filter(node => node.type === 'article').map(node => node.key).sort();
 let adminTree = render();
 assert.equal(adminTree.filter(node => node.type === 'details').length, 0);
 assert.deepEqual(categoryButtons(adminTree).map(button => button.props.children[0]), menuCategoryGroups.map(([, label]) => label));
+assert.equal(categoryButtons(adminTree)[0].key, "MAIN DISH");
 assert.deepEqual(categoryButtons(adminTree).filter(button => button.props['aria-pressed']).map(button => button.key), ['MAIN DISH']);
 assert.deepEqual(articleIds(adminTree), items.filter(item => matchesMenuCategory(item, 'MAIN DISH')).map(item => item.id).sort());
 for (const [category] of menuCategoryGroups) {

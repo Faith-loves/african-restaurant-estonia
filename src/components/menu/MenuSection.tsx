@@ -775,7 +775,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
               </div>
 
               {!specialFilter && (
-                <div role="group" aria-label="Menu categories" className="mx-auto mt-7 flex max-w-[1100px] flex-wrap justify-center gap-2">
+                <div role="group" aria-label="Menu categories" className="mx-auto mt-7 flex min-w-0 flex-nowrap gap-1.5 overflow-x-auto px-1 py-1">
 
                   {categories.map((category) => {
                     const active = activeCategory === category;
@@ -785,7 +785,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
                         type="button"
                         onClick={() => chooseCategory(category)}
                         aria-pressed={active}
-                        className={`min-h-11 max-w-full rounded-full border px-4 py-2 text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#321B29] ${
+                        className={`min-h-10 shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-bold first:ml-auto last:mr-auto sm:min-h-8 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#321B29] ${
                           active
                             ? "border-[#321B29] bg-[#321B29] text-white"
                             : "border-[#321B29]/15 bg-[#FFF8EC] text-[#321B29] hover:border-[#D89A27]"

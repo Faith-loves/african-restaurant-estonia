@@ -99,11 +99,12 @@ assert.deepEqual(today.navigations, ['/menu']);
 const menu = renderMenu('', undefined);
 const categoryGroup = menu.tree.find(node => node.props?.['aria-label'] === 'Menu categories');
 assert.ok(categoryGroup);
-assert.ok(categoryGroup.props.className.includes('flex-wrap'));
-assert.ok(!categoryGroup.props.className.includes('overflow'));
+assert.ok(categoryGroup.props.className.includes('flex-nowrap'));
+assert.ok(categoryGroup.props.className.includes('overflow-x-auto'));
 const categoryButtons = nodes(categoryGroup).filter(node => node.type === 'button');
+assert.ok(categoryButtons.every(button => ['shrink-0', 'whitespace-nowrap', 'text-xs', 'sm:min-h-8'].every(token => button.props.className.includes(token))));
 assert.deepEqual(categoryButtons.map(button => button.props.children), [
-  'Assorted Meat & Finger Foods', 'Main Dishes', 'Combo', 'Drinks',
+  'Main Dishes', 'Assorted Meat & Finger Foods', 'Combo', 'Drinks',
   'Starters', 'Sauce', 'Vegan Food', 'Protein', 'BBQ', 'Sides', 'Snacks',
 ]);
 assert.deepEqual(categoryButtons.filter(button => button.props['aria-pressed']).map(button => button.props.children), ['Main Dishes']);
