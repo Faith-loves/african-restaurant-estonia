@@ -8,7 +8,7 @@ import { useLanguage } from "@/context/LanguageContext";
 export default function MenuHighlights({ comboPreviewImage }: { comboPreviewImage: string }) {
   const { t } = useLanguage();
   const menuOptions = [
-    { title: t("home.todayMenu"), description: t("home.todayMenuDescription"), href: "/menu?filter=today", image: "/images/menu-highlights/todays-menu.jpg" },
+    { title: t("home.todayMenu"), description: t("home.todayMenuDescription"), href: "/todays-menu", image: "/images/menu-highlights/todays-menu.jpg" },
     { title: t("home.chefSpecial"), description: t("home.chefSpecialDescription"), href: "/menu?filter=chef", image: "/images/menu-highlights/chef-special.jpg" },
     { title: t("home.veganOptions"), description: t("home.veganDescription"), href: "/menu?filter=vegan", image: "/images/menu-highlights/vegan-options.jpg" },
     { title: t("home.comboOptions"), description: t("home.comboDescription"), href: "/menu?filter=combo", image: comboPreviewImage },
