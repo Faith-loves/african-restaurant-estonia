@@ -7,6 +7,21 @@ import MenuSection from "@/components/menu/MenuSection";
 export const metadata: Metadata = {
   title: "Today's Menu",
   description: "Explore the dishes selected for today's service at African Restaurant Estonia in Tallinn.",
+  openGraph: {
+    title: "Today's Menu | African Restaurant Estonia",
+    description: "Browse dishes selected for today's service in Tallinn.",
+    url: "/todays-menu",
+    siteName: "African Restaurant Estonia",
+    locale: "en_EE",
+    type: "website",
+    images: [{ url: "/images/hero/menu-food.webp", width: 1000, height: 667, alt: "African food menu" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Today's Menu | African Restaurant Estonia",
+    description: "Browse dishes selected for today's service in Tallinn.",
+    images: ["/images/hero/menu-food.webp"],
+  },
   alternates: {
     canonical: "/todays-menu",
   },

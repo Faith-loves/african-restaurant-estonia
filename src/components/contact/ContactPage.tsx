@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Image from "next/image";
 
@@ -124,7 +124,7 @@ export default function ContactPage() {
           src="/images/hero/contact-food.webp"
           alt="Fresh food served at an African Restaurant Estonia buffet"
           fill
-          priority
+          preload
           sizes="100vw"
           className="-z-20 object-cover"
         />

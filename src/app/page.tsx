@@ -13,7 +13,7 @@ import GallerySection from "@/components/home/GallerySection";
 import MarketSection from "@/components/home/MarketSection";
 
 export const metadata: Metadata = {
-  title: "African Restaurant Estonia | Nigerian & West African Food in Tallinn",
+  title: { absolute: "African Restaurant Estonia | Nigerian & West African Food in Tallinn" },
   description:
     "Discover African Restaurant Estonia in Tallinn. Explore authentic Nigerian and West African dishes, browse our menu, and order delicious African food online.",
   alternates: {
@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     ],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "African Restaurant Estonia | Nigerian & West African Food in Tallinn",
     description:
       "Discover African Restaurant Estonia in Tallinn. Explore authentic Nigerian and West African dishes, browse our menu, and order delicious African food online.",

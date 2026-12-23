@@ -29,7 +29,7 @@ export default function Hero() {
     <section id="home" aria-roledescription="carousel" aria-label="African Restaurant Estonia highlights" className="relative min-h-[calc(100svh-106px)] overflow-hidden sm:min-h-[calc(100vh-114px)]">
       <div className="absolute inset-0">
         <div className={`absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none ${activeSlide === 0 ? "opacity-100" : "pointer-events-none opacity-0"}`} aria-hidden={activeSlide !== 0}>
-          <Image src="/images/hero/hero-food.webp" alt="West African food from African Restaurant Estonia" fill priority sizes="100vw" className="object-cover object-center" />
+          <Image src="/images/hero/hero-food.webp" alt="West African food from African Restaurant Estonia" fill preload sizes="100vw" className="object-cover object-center" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#151313]/90 via-[#321B29]/70 to-[#151313]/20" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#151313]/55 via-transparent to-transparent" />
         </div>

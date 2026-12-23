@@ -3,15 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useGuestSession } from "@/context/GuestSessionContext";
-
-const ENTRY_CHOOSER_DELAY_MS = 1_800;
-
-function clearPendingEntryMarker() {
-  document.documentElement.removeAttribute("data-entry-pending");
-}
 
 function isExcludedPath(pathname: string) {
   return pathname.startsWith("/admin") || pathname === "/login" || pathname === "/signup" || pathname === "/forgot-password" || pathname === "/account";
@@ -22,47 +16,8 @@ export default function CustomerEntryGate({ children }: { children: React.ReactN
   const { user, loading: authLoading } = useAuth();
   const { guestActive, ready: guestReady, startGuestSession } = useGuestSession();
 
-  const [stage, setStage] = useState<"checking" | "choice" | "done">("checking");
   const [guestStarting, setGuestStarting] = useState(false);
   const [guestError, setGuestError] = useState("");
-  const [readinessTimedOut, setReadinessTimedOut] = useState(false);
-
-  useEffect(() => {
-    if (isExcludedPath(pathname) || (!authLoading && guestReady)) {
-      queueMicrotask(() => setReadinessTimedOut(false));
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      clearPendingEntryMarker();
-      setReadinessTimedOut(true);
-    }, 2_500);
-    return () => window.clearTimeout(timer);
-  }, [authLoading, guestReady, pathname]);
-
-  useEffect(() => {
-    if (isExcludedPath(pathname)) {
-      clearPendingEntryMarker();
-      queueMicrotask(() => setStage("done"));
-      return;
-    }
-
-    if (authLoading || !guestReady) {
-      return;
-    }
-
-    if (user || guestActive) {
-      clearPendingEntryMarker();
-      queueMicrotask(() => setStage("done"));
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      queueMicrotask(() => setStage("choice"));
-    }, ENTRY_CHOOSER_DELAY_MS);
-
-    return () => window.clearTimeout(timer);
-  }, [pathname, authLoading, guestReady, user, guestActive]);
 
   async function continueAsGuest() {
     setGuestStarting(true);
@@ -75,23 +30,16 @@ export default function CustomerEntryGate({ children }: { children: React.ReactN
         setGuestError("Guest access could not be started. Please try again.");
         return;
       }
-
-      clearPendingEntryMarker();
-      queueMicrotask(() => setStage("done"));
+    } catch {
+      setGuestError("Guest access could not be started. Please try again.");
     } finally {
       setGuestStarting(false);
     }
   }
 
-  if (isExcludedPath(pathname)) {
-    return <>{children}</>;
-  }
-
-  if ((authLoading || !guestReady) && readinessTimedOut) {
-    return <>{children}</>;
-  }
-
-  if (user || guestActive || stage === "done") {
+  // Never hide the public page or download a splash image while authentication
+  // or a returning guest session is resolving. Keep the entry choices once ready.
+  if (isExcludedPath(pathname) || authLoading || !guestReady || user || guestActive) {
     return <>{children}</>;
   }
 
@@ -103,7 +51,7 @@ export default function CustomerEntryGate({ children }: { children: React.ReactN
           src="/images/hero/splash-buffet.jpg"
           alt=""
           fill
-          preload
+          loading="lazy"
           sizes="100vw"
           className="object-cover object-center"
         />
@@ -111,31 +59,6 @@ export default function CustomerEntryGate({ children }: { children: React.ReactN
         <div className="absolute inset-0 bg-[#151313]/75" />
 
         <div className="relative flex min-h-screen items-center justify-center px-5 py-12 text-center sm:px-8">
-          {stage === "checking" ? (
-            <div className="max-w-xl">
-              <div className="mx-auto mb-7 h-20 w-20 overflow-hidden rounded-full border border-[#D89A27]/40 bg-[#FFF8EC] p-3 shadow-2xl">
-                <Image
-                  src="/images/logo/are-logo.webp"
-                  alt="African Restaurant Estonia"
-                  width={80}
-                  height={80}
-                  className="h-full w-full object-contain"
-                />
-              </div>
-
-              <p className="text-xs font-extrabold uppercase tracking-[0.24em] text-[#D89A27]">
-                African Restaurant Estonia
-              </p>
-
-              <h2 className="mt-4 font-[var(--font-cormorant)] text-5xl font-bold leading-none sm:text-7xl">
-                A Taste of West Africa, Right Here.
-              </h2>
-
-              <p className="entry-writing mt-5 text-sm font-semibold text-[#FFF8EC]/75">
-                Fresh flavours are on the way...
-              </p>
-            </div>
-          ) : (
             <div
               role="dialog"
               aria-modal="true"
@@ -160,7 +83,6 @@ export default function CustomerEntryGate({ children }: { children: React.ReactN
               <div className="mt-7 grid gap-3">
                 <Link
                   href="/login"
-                  onClick={clearPendingEntryMarker}
                   className="inline-flex min-h-12 items-center justify-center rounded-xl bg-[#D89A27] px-5 py-3 text-sm font-extrabold text-[#321B29] transition hover:bg-[#FFF8EC]"
                 >
                   Sign In
@@ -168,7 +90,6 @@ export default function CustomerEntryGate({ children }: { children: React.ReactN
 
                 <Link
                   href="/signup"
-                  onClick={clearPendingEntryMarker}
                   className="inline-flex min-h-12 items-center justify-center rounded-xl border border-[#D89A27]/60 px-5 py-3 text-sm font-extrabold text-[#FFF8EC] transition hover:bg-[#D89A27] hover:text-[#321B29]"
                 >
                   Create Account
@@ -190,7 +111,6 @@ export default function CustomerEntryGate({ children }: { children: React.ReactN
                 )}
               </div>
             </div>
-          )}
         </div>
       </div>
     </>

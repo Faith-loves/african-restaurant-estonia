@@ -1,4 +1,4 @@
-﻿import type { Metadata, Viewport } from "next";
+import type { Metadata, Viewport } from "next";
 
 import {
   Cormorant_Garamond,
@@ -32,25 +32,16 @@ const cormorant =
     variable:
       "--font-cormorant",
     subsets: ["latin"],
-    weight: [
-      "400",
-      "500",
-      "600",
-      "700",
-    ],
+    weight: "variable",
+    display: "swap",
   });
 
 const manrope = Manrope({
   variable:
     "--font-manrope",
   subsets: ["latin"],
-  weight: [
-    "400",
-    "500",
-    "600",
-    "700",
-    "800",
-  ],
+  weight: "variable",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -107,7 +98,7 @@ export const metadata: Metadata = {
     ],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "African Restaurant Estonia",
     description:
       "Authentic Nigerian and West African food in Tallinn, Estonia.",
@@ -153,7 +144,7 @@ export default function RootLayout({
       >
         <script
           dangerouslySetInnerHTML={{
-            __html: `(() => { try { localStorage.removeItem('are-theme'); document.documentElement.classList.remove('dark'); document.documentElement.dataset.theme = 'light'; const path = location.pathname; const excluded = path.startsWith('/admin') || path === '/login' || path === '/signup' || path === '/account'; if (!excluded) document.documentElement.dataset.entryPending = 'true'; } catch {} })();`,
+            __html: `(() => { try { localStorage.removeItem('are-theme'); document.documentElement.classList.remove('dark'); document.documentElement.dataset.theme = 'light'; } catch {} })();`,
           }}
         />
         <AnalyticsConsentProvider>

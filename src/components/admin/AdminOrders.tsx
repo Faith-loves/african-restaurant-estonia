@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { addOnCost, addOnLabel } from "@/lib/cartAddOns";
 
@@ -301,7 +301,7 @@ function statusClasses(status: string) {
 
 export default function AdminOrders() {
   const router = useRouter();
-  const { hasPermission } = useAdminAuthorization();
+  const { hasPermission, owner } = useAdminAuthorization();
   const canOrders = hasPermission("manageOrders");
   const canCatering = hasPermission("manageCatering");
 
@@ -608,6 +608,31 @@ export default function AdminOrders() {
       search,
     ]);
 
+  const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [cleanupMessage, setCleanupMessage] = useState("");
+
+  async function cleanupApprovedOrders() {
+    if (!owner || cleanupBusy || !window.confirm("Permanently delete the 13 approved historical test food orders (or any still remaining)? Kelvin’s order, all other orders, and catering requests will be kept. This cannot be undone.")) return;
+    setCleanupBusy(true);
+    setCleanupMessage("");
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error("Sign in as the owner first.");
+      const response = await fetch("/api/admin/orders/cleanup-tests", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation: "DELETE APPROVED TEST ORDERS" }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Cleanup failed.");
+      setCleanupMessage(`Removed ${result.deleted} approved test orders. Kelvin and catering records are preserved.`);
+    } catch (error) {
+      setCleanupMessage(error instanceof Error ? error.message : "Cleanup failed.");
+    } finally {
+      setCleanupBusy(false);
+    }
+  }
+
   async function updateStatus(
     collectionName:
       | "orders"
@@ -756,6 +781,17 @@ export default function AdminOrders() {
             </div>
           </div>
         </div>
+
+        {owner && canOrders && activeTab === "orders" && (orders.length > 1 || cleanupMessage) && (
+          <aside className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#321B29]/10 bg-white px-4 py-3">
+            <div>
+              <p className="text-sm font-extrabold text-[#321B29]">Approved test order cleanup</p>
+              <p className="text-xs text-[#321B29]/70">Only the reviewed historical test orders can be removed. Kelvin and catering are protected.</p>
+              {cleanupMessage && <p role="status" className="mt-1 text-xs font-bold text-[#321B29]">{cleanupMessage}</p>}
+            </div>
+            {orders.length > 1 && <button type="button" onClick={() => void cleanupApprovedOrders()} disabled={cleanupBusy} className="min-h-11 rounded-xl bg-[#321B29] px-5 py-3 text-sm font-extrabold text-white disabled:opacity-50">{cleanupBusy ? "Removing test orders…" : "Remove approved test orders"}</button>}
+          </aside>
+        )}
 
         {error && (
           <div className="mt-5 rounded-2xl border border-[#B9472E]/20 bg-[#B9472E]/10 p-4 text-sm font-bold text-[#B9472E]">
