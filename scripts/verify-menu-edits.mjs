@@ -12,6 +12,8 @@ function load(file, dependencies, globals = {}) {
   return loaded.exports;
 }
 
+const menuCategories = load("src/data/menuCategories.ts", {});
+
 async function checkSave({ image = false, fail = false } = {}) {
   let index = 0;
   let saved = false;
@@ -19,7 +21,7 @@ async function checkSave({ image = false, fail = false } = {}) {
   let uploads = 0;
   let cleanup = 0;
   let releaseCleanup;
-  const item = { id: 'test-meal', name: 'Meal', image: '/original.jpg', imagePublicId: 'old-image', category: 'MAIN DISHES', sizes: [{ label: 'Regular', price: 12 }] };
+  const item = { id: 'test-meal', name: 'Meal', image: '/original.jpg', imagePublicId: 'old-image', category: 'MAIN DISH', sizes: [{ label: 'Regular', price: 12 }] };
   const jsx = (type, props) => ({ type, props });
   const { default: Form } = load('src/components/admin/AdminFoodForm.tsx', {
     'react': { useState: value => { const position = index++; return [position === 6 && image ? new File(['photo'], 'food.jpg', { type: 'image/jpeg' }) : value, () => {}]; }, useMemo: fn => fn(), useEffect: () => {} },
@@ -27,6 +29,7 @@ async function checkSave({ image = false, fail = false } = {}) {
     'next/image': {},
     'lucide-react': {},
     '@/lib/firebase/client': { db: {} },
+    '@/data/menuCategories': menuCategories,
     'firebase/firestore': { doc: () => ({}), collection: () => ({}), serverTimestamp: () => 'timestamp', setDoc: async () => { if (fail) throw Error('Save rejected'); saved = true; }, addDoc: async () => { throw Error('Unexpected create'); } },
     '@/lib/cloudinaryUpload': { uploadMenuImage: async () => { uploads++; return { secureUrl: 'https://res.cloudinary.com/new.webp', publicId: 'new-image' }; }, deleteMenuImage: id => { cleanup++; assert.equal(id, fail ? 'new-image' : 'old-image'); return fail ? Promise.resolve() : new Promise(resolve => { releaseCleanup = resolve; }); } },
   }, { console: { ...console, error: () => {} } });

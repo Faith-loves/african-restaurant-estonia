@@ -37,6 +37,8 @@ import {
   db,
 } from "@/lib/firebase/client";
 
+import { MENU_CATEGORY_REVISION, menuCategoryGroups, menuCategoryLabel } from "@/data/menuCategories";
+
 import {
   deleteMenuImage,
   uploadMenuImage,
@@ -70,6 +72,7 @@ export type AdminFoodItem = {
   isCombo?: boolean;
 
   archived?: boolean;
+  tags?: string[];
 
   sizes?: Array<{
     label: string;
@@ -92,18 +95,7 @@ type EditableAddOn = {
   price: string;
 };
 
-const categories = [
-  "STARTER",
-  "MAIN DISHES",
-  "SOUP",
-  "CHEF'S SPECIAL",
-  "DRINKS",
-  "SNACKS",
-  "PROTEINS",
-  "SAUCE",
-  "VEGAN OPTIONS",
-  "COMBO OPTIONS",
-];
+const categories = menuCategoryGroups.map(([category]) => category);
 
 const MAX_IMAGE_SIZE =
   5 * 1024 * 1024;
@@ -204,7 +196,7 @@ export default function AdminFoodForm({
     setCategory,
   ] = useState(
     item?.category ??
-      "MAIN DISHES"
+      "MAIN DISH"
   );
 
   const [
@@ -321,7 +313,7 @@ export default function AdminFoodForm({
       setName(item?.name ?? "");
       setEstonianName(item?.estonianName ?? "");
       setDescription(item?.description ?? "");
-      setCategory(item?.category ?? "MAIN DISHES");
+      setCategory(item?.category ?? "MAIN DISH");
       setCurrentImage(item?.image ?? "");
       setCurrentImagePublicId(item?.imagePublicId ?? "");
       setSelectedImage(null);
@@ -774,6 +766,8 @@ export default function AdminFoodForm({
           description.trim(),
 
         category,
+        menuCategoryRevision: MENU_CATEGORY_REVISION,
+        tags: [...(item?.tags ?? []).filter(tag => tag !== "VEGAN OPTIONS"), ...(isVegan || category === "VEGAN OPTIONS" ? ["VEGAN OPTIONS"] : [])],
 
         image:
           finalImage,
@@ -796,7 +790,7 @@ export default function AdminFoodForm({
 
         isChefSpecial,
 
-        isVegan,
+        isVegan: isVegan || category === "VEGAN OPTIONS",
 
         isCombo,
 
@@ -1012,7 +1006,7 @@ export default function AdminFoodForm({
                     ) => (
                       <option
                         key={
-                          option
+                          menuCategoryLabel(option)
                         }
                         value={
                           option
@@ -1413,7 +1407,7 @@ export default function AdminFoodForm({
 
               <ControlToggle
                 label="Vegan"
-                description="Mark this food as vegan."
+                description="Include in Vegan Food only if the recipe contains no animal products."
                 checked={
                   isVegan
                 }

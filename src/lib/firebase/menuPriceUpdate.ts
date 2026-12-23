@@ -1,5 +1,5 @@
 import { collection, doc, getDocs, serverTimestamp, writeBatch } from "firebase/firestore";
-import { menuItems, isHiddenMenuCategory, legacyDuplicateComboIds } from "@/data/menuData";
+import { menuItems, isHiddenMenuRecord } from "@/data/menuData";
 import { buildRequestedMenuPatch } from "@/data/menuPriceUpdate";
 import { db } from "@/lib/firebase/client";
 
@@ -26,7 +26,7 @@ export async function applyRequestedMenuUpdates() {
   for (const id of ids) {
     const item = catalogue.get(id);
     const record = existing.get(id);
-    if (isHiddenMenuCategory(record?.category ?? item?.category) || (legacyDuplicateComboIds as readonly string[]).includes(id)) continue;
+    if (isHiddenMenuRecord(id, record?.category ?? item?.category)) continue;
     const patch = patches.get(id);
     if (!patch) continue;
     const payload = record ? patch : {

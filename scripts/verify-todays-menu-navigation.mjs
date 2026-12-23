@@ -4,7 +4,7 @@ import ts from 'typescript';
 
 const jsx = (type, props, key) => ({ type, props, key });
 const jsxRuntime = { jsx, jsxs: jsx, Fragment: 'fragment' };
-function load(file, deps) {
+function load(file, deps, named = false) {
   const output = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
@@ -14,7 +14,7 @@ function load(file, deps) {
     assert.ok(name in deps, name);
     return deps[name];
   }, exports);
-  return exports.default;
+  return named ? exports : exports.default;
 }
 
 function nodes(tree) {
@@ -47,10 +47,11 @@ const page = nodes(Page());
 assert.ok(page.some(node => node.type === 'SiteHeader'));
 assert.equal(page.find(node => node.type === 'MenuSection').props.fixedFilter, 'today');
 
+const menuCategories = load("src/data/menuCategories.ts", {}, true);
 const items = [
   { id: 'today', name: 'Today dish', category: 'MAIN DISH', isTodayMenu: true, available: true, sizes: [{ price: 10 }] },
   { id: 'sold-out', name: 'Sold out dish', category: 'MAIN DISH', isTodayMenu: true, available: false, sizes: [{ price: 10 }] },
-  { id: 'other', name: 'Other dish', category: 'MAIN DISH', isTodayMenu: false, available: true, sizes: [{ price: 10 }] },
+  { id: 'other', name: 'Other dish', category: 'SIDES', isVegan: true, isTodayMenu: false, available: true, sizes: [{ price: 10 }] },
 ];
 function renderMenu(query, fixedFilter) {
   let stateIndex = 0;
@@ -66,7 +67,8 @@ function renderMenu(query, fixedFilter) {
     },
     'lucide-react': {}, '@/lib/firebase/client': {}, '@/lib/analytics/ga4': {},
     '@/context/AnalyticsConsentContext': { useAnalyticsConsent: () => ({ consent: false }) },
-    '@/data/menuData': { menuItems: [], legacyDuplicateComboIds: [], menuImageById: {} },
+    '@/data/menuData': { menuItems: [], isHiddenMenuRecord: () => false, menuImageById: {} },
+    '@/data/menuCategories': menuCategories,
     'next/dynamic': { default: () => 'FoodDetailsModal' }, './MenuItemImage': { default: 'MenuItemImage' },
   });
   return { tree: nodes(MenuSection({ fixedFilter })), navigations };
@@ -82,4 +84,7 @@ back.props.onClick();
 assert.deepEqual(today.navigations, ['/menu']);
 assert.equal(renderMenu('', undefined).tree.filter(node => node.type === 'article').length, 3);
 assert.equal(renderMenu('filter=today', undefined).tree.filter(node => node.type === 'article').length, 2);
+const vegan = renderMenu('filter=vegan', undefined);
+assert.deepEqual(vegan.tree.filter(node => node.type === 'article').map(node => node.key), ['other']);
+assert.ok(renderMenu('', undefined).tree.some(node => node.type === 'button' && node.props.children === 'Sides'));
 console.log('PASS: Today’s Menu links, dedicated route, fixed filter, order availability, full-menu navigation, and legacy filter.');

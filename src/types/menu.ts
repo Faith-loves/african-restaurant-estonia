@@ -9,6 +9,9 @@ export type MenuAddOn = {
 };
 
 export type MenuCategory =
+  | "ASSORTED MEAT & FINGER FOODS"
+  | "BBQ"
+  | "SIDES"
   | "STARTER"
   | "MAIN DISH"
   | "SOUP"
@@ -55,4 +58,5 @@ export type MenuItem = {
   isCombo?: boolean;
 
   archived?: boolean;
+  menuCategoryRevision?: string;
 };
