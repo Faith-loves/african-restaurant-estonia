@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Image from "next/image";
 
@@ -507,6 +507,7 @@ export default function AdminFoodForm({
     );
   }
 
+  const [activeAddOnGroup, setActiveAddOnGroup] = useState<string | null>(null);
   const addOnGroups = getMenuAddOnGroups({
     id: item?.id ?? "", name, category, isVegan, isSoup: category === "MAIN DISH" && item?.isSoup === true,
     addOns: addOns.map(addOn => ({
@@ -514,6 +515,8 @@ export default function AdminFoodForm({
       ...(addOn.price.trim() ? { price: Number(addOn.price) } : {}),
     })),
   });
+
+  const selectedAddOnGroup = addOnGroups.find(group => group.label === activeAddOnGroup);
 
   function updateAddOnPrice(name: string, price: string) {
     setAddOns(current => [...current.filter(addOn => addOn.name.trim().toLowerCase() !== name.toLowerCase()), { name, price }]);
@@ -1170,15 +1173,24 @@ export default function AdminFoodForm({
           <section className="rounded-[22px] border border-[#321B29]/10 bg-white p-5">
             <h3 className="font-[var(--font-cormorant)] text-2xl font-bold text-[#321B29]">Add-ons</h3>
             <p className="mt-1 text-xs font-semibold text-[#151313]/60">Set the price per portion. Leave unknown prices blank to prevent ordering that extra.</p>
-            <div className="mt-4 space-y-2">
-              {addOnGroups.length === 0 && <p className="text-sm text-[#321B29]/65">No add-ons for this category.</p>}
-              {addOnGroups.map(group => (
-                <details key={group.label} className="rounded-xl border border-[#321B29]/15">
-                  <summary className="cursor-pointer rounded-xl bg-[#FFF8EC] px-4 py-3 text-sm font-bold text-[#321B29]">
-                    {group.label} <span className="ml-2 text-xs text-[#321B29]/60">({group.items.length})</span>
-                  </summary>
-                  <div className="divide-y divide-[#321B29]/10 px-3">
-                    {group.items.map(addOn => (
+            {addOnGroups.length === 0 ? (
+              <p className="mt-3 text-sm text-[#321B29]/65">No add-ons for this category.</p>
+            ) : (
+              <>
+                <div role="group" aria-label="Add-on groups" className="mt-3 flex flex-nowrap gap-2 overflow-x-auto py-1">
+                  {addOnGroups.map(group => (
+                    <button type="button" key={group.label}
+                      aria-pressed={selectedAddOnGroup?.label === group.label}
+                      aria-expanded={selectedAddOnGroup?.label === group.label}
+                      onClick={() => setActiveAddOnGroup(current => current === group.label ? null : group.label)}
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-2 text-xs font-bold transition ${selectedAddOnGroup?.label === group.label ? "border-[#321B29] bg-[#321B29] text-white" : "border-[#321B29]/15 bg-[#FFF8EC] text-[#321B29] hover:bg-[#EFDCC3]"}`}>
+                      {group.label} <span className="ml-1 opacity-75">({group.items.length})</span>
+                    </button>
+                  ))}
+                </div>
+                {selectedAddOnGroup && (
+                  <div aria-label={`${selectedAddOnGroup.label} prices`} className="mt-3 divide-y divide-[#321B29]/10 rounded-xl border border-[#321B29]/10 px-3">
+                    {selectedAddOnGroup.items.map(addOn => (
                       <label key={addOn.name} className="flex flex-wrap items-center justify-between gap-2 py-2">
                         <span className="flex-1 text-sm font-semibold text-[#321B29]">{addOn.name}</span>
                         <span className="flex items-center gap-1 text-sm font-bold text-[#321B29]">€
@@ -1190,9 +1202,9 @@ export default function AdminFoodForm({
                       </label>
                     ))}
                   </div>
-                </details>
-              ))}
-            </div>
+                )}
+              </>
+            )}
           </section>
 
           <section className="rounded-[22px] border border-[#321B29]/10 bg-white p-5">

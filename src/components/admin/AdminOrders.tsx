@@ -611,21 +611,21 @@ export default function AdminOrders() {
   const [cleanupBusy, setCleanupBusy] = useState(false);
   const [cleanupMessage, setCleanupMessage] = useState("");
 
-  async function cleanupApprovedOrders() {
-    if (!owner || cleanupBusy || !window.confirm("Permanently delete the 13 approved historical test food orders (or any still remaining)? Kelvin’s order, all other orders, and catering requests will be kept. This cannot be undone.")) return;
+  async function cleanupApprovedCatering() {
+    if (!owner || cleanupBusy || !window.confirm("Permanently delete the two approved historical catering requests? All food orders and future catering requests will be kept. This cannot be undone.")) return;
     setCleanupBusy(true);
     setCleanupMessage("");
     try {
       const token = await auth.currentUser?.getIdToken();
       if (!token) throw new Error("Sign in as the owner first.");
-      const response = await fetch("/api/admin/orders/cleanup-tests", {
+      const response = await fetch("/api/admin/orders/cleanup-catering", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ confirmation: "DELETE APPROVED TEST ORDERS" }),
+        body: JSON.stringify({ confirmation: "DELETE APPROVED CATERING REQUESTS" }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Cleanup failed.");
-      setCleanupMessage(`Removed ${result.deleted} approved test orders. Kelvin and catering records are preserved.`);
+      setCleanupMessage(`Removed ${result.deleted} approved catering requests. Food orders and other records are preserved.`);
     } catch (error) {
       setCleanupMessage(error instanceof Error ? error.message : "Cleanup failed.");
     } finally {
@@ -782,14 +782,14 @@ export default function AdminOrders() {
           </div>
         </div>
 
-        {owner && canOrders && activeTab === "orders" && (orders.length > 1 || cleanupMessage) && (
+        {owner && canCatering && activeTab === "catering" && (cateringRequests.some(request => request.reference.startsWith("ARE-CAT-20260921-")) || cleanupMessage) && (
           <aside className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#321B29]/10 bg-white px-4 py-3">
             <div>
-              <p className="text-sm font-extrabold text-[#321B29]">Approved test order cleanup</p>
-              <p className="text-xs text-[#321B29]/70">Only the reviewed historical test orders can be removed. Kelvin and catering are protected.</p>
+              <p className="text-sm font-extrabold text-[#321B29]">Approved catering cleanup</p>
+              <p className="text-xs text-[#321B29]/70">Only the two reviewed historical catering requests can be removed. Food orders are protected.</p>
               {cleanupMessage && <p role="status" className="mt-1 text-xs font-bold text-[#321B29]">{cleanupMessage}</p>}
             </div>
-            {orders.length > 1 && <button type="button" onClick={() => void cleanupApprovedOrders()} disabled={cleanupBusy} className="min-h-11 rounded-xl bg-[#321B29] px-5 py-3 text-sm font-extrabold text-white disabled:opacity-50">{cleanupBusy ? "Removing test orders…" : "Remove approved test orders"}</button>}
+            {cateringRequests.some(request => request.reference.startsWith("ARE-CAT-20260921-")) && <button type="button" onClick={() => void cleanupApprovedCatering()} disabled={cleanupBusy} className="min-h-11 rounded-xl bg-[#321B29] px-5 py-3 text-sm font-extrabold text-white disabled:opacity-50">{cleanupBusy ? "Removing catering requests…" : "Remove approved catering requests"}</button>}
           </aside>
         )}
 
