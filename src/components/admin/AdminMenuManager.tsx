@@ -648,7 +648,7 @@ export default function AdminMenuManager() {
 
           </div>
 
-          <div role="group" aria-label="Menu categories" className="mt-6 flex flex-wrap gap-2">
+          <div role="group" aria-label="Menu categories" className="mt-6 flex min-w-0 flex-nowrap gap-1.5 overflow-x-auto px-1 py-1">
             {categoryResults.map(({ category, label, items: groupItems }) => {
               const active = activeCategory === category;
               return (
@@ -657,14 +657,14 @@ export default function AdminMenuManager() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setActiveCategory(category)}
-                  className={`inline-flex min-h-11 max-w-full flex-wrap items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#321B29] ${
+                  className={`inline-flex min-h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-bold sm:min-h-8 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#321B29] ${
                     active
                       ? "border-[#321B29] bg-[#321B29] text-white"
                       : "border-[#321B29]/15 bg-[#FFF8EC] text-[#321B29] hover:border-[#D89A27]"
                   }`}
                 >
                   {label}
-                  <span className={`text-xs ${active ? "text-white/75" : "text-[#321B29]/60"}`}>({groupItems.length})</span>
+                  <span className={`text-[10px] ${active ? "text-white/75" : "text-[#321B29]/60"}`}>({groupItems.length})</span>
                 </button>
               );
             })}

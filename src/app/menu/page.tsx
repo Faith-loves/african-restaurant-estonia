@@ -44,11 +44,11 @@ function MenuLoading() {
 
         <div className="mx-auto mt-9 h-12 max-w-[660px] animate-pulse rounded-xl bg-[#FFF8EC]" />
 
-        <div className="mx-auto mt-8 flex max-w-[1100px] flex-wrap justify-center gap-2">
+        <div className="mx-auto mt-8 flex min-w-0 flex-nowrap gap-1.5 overflow-x-auto px-1 py-1">
           {menuCategoryGroups.map(([category]) => (
             <div
               key={category}
-              className="h-11 w-24 shrink-0 animate-pulse rounded-full bg-[#321B29]/5"
+              className="h-10 w-20 shrink-0 animate-pulse rounded-full bg-[#321B29]/5 first:ml-auto last:mr-auto sm:h-8"
             />
           ))}
         </div>
