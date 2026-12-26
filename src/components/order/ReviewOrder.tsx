@@ -371,6 +371,7 @@ Thank you.`;
                 details,
                 items,
                 idempotencyKey,
+                confirmCurrentPrices: true,
               }),
           }
         );

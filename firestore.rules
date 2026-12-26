@@ -44,7 +44,7 @@ service cloud.firestore {
     }
 
     match /settings/{documentId} {
-      allow read, write: if hasAdminPermission("manageSettings");
+      allow read, write: if documentId != "menuOperations" && hasAdminPermission("manageSettings");
     }
 
     match /admins/{adminId} {

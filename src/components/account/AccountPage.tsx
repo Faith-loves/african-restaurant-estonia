@@ -15,6 +15,7 @@ type AccountOrder = {
   status: string;
   fulfilment: string;
   subtotal: number;
+  deliveryCharge?: number | null;
   total: number;
   currency: string;
   createdAt: string | null;
@@ -109,6 +110,7 @@ export default function AccountPage() {
                 </div>
                 {!['completed', 'cancelled', 'declined'].includes(order.status) && <p className="mt-4 rounded-xl bg-[#D89A27]/10 px-4 py-3 text-xs font-semibold leading-5 text-[#321B29]">Need to change or cancel your order? Please contact the restaurant as soon as possible.</p>}
                 <div className="mt-5 space-y-2 border-t border-[#321B29]/10 pt-4">{order.items.map((item, index) => <div key={`${item.name}-${index}`} className="flex justify-between gap-4 text-sm font-semibold text-[#321B29]"><span>{item.quantity} × {item.name}{item.size ? ` · ${item.size}` : ""}{item.addOns.length ? ` · ${item.addOns.join(", ")}` : ""}</span>{item.lineTotal !== null && <span className="shrink-0">{money(item.lineTotal, order.currency)}</span>}</div>)}</div>
+                {typeof order.deliveryCharge==="number"&&<div className="mt-3 flex justify-between text-sm font-semibold text-[#321B29]"><span>Delivery charge</span><span>{money(order.deliveryCharge,order.currency)}</span></div>}
                 <div className="mt-5 flex justify-between border-t border-[#321B29]/10 pt-4 text-sm font-extrabold text-[#321B29]"><span>Total</span><span>{money(order.total, order.currency)}</span></div>
               </article>
             ))}

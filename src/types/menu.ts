@@ -22,7 +22,8 @@ export type MenuCategory =
   | "SAUCE"
   | "SWALLOW/FUFU"
   | "VEGAN OPTIONS"
-  | "COMBO OPTIONS";
+  | "COMBO OPTIONS"
+  | `CUSTOM:${string}`;
 
 export type MenuItem = {
   id: string;

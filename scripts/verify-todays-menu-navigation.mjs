@@ -48,6 +48,9 @@ assert.ok(page.some(node => node.type === 'SiteHeader'));
 assert.equal(page.find(node => node.type === 'MenuSection').props.fixedFilter, 'today');
 
 const menuCategories = load("src/data/menuCategories.ts", {}, true);
+const oldAddOns=load('src/data/menuAddOns.ts',{'@/data/menuCategories':menuCategories},true);
+const groups=load('src/data/menuAddOnGroups.ts',{'@/data/menuCategories':menuCategories,'@/data/menuAddOns':oldAddOns},true);
+const ops=load('src/data/menuOperations.ts',{'@/data/menuCategories':menuCategories,'@/data/menuAddOnGroups':groups},true);
 const items = [
   { id: 'today', name: 'Today dish', category: 'MAIN DISH', isTodayMenu: true, available: true, sizes: [{ price: 10 }] },
   { id: 'sold-out', name: 'Sold out dish', category: 'MAIN DISH', isTodayMenu: true, available: false, sizes: [{ price: 10 }] },
@@ -74,6 +77,7 @@ function renderMenu(query, fixedFilter, fixtureItems = items, loading = false, l
     '@/context/AnalyticsConsentContext': { useAnalyticsConsent: () => ({ consent: false }) },
     '@/data/menuData': { menuItems: [], isHiddenMenuRecord: () => false, menuImageById: {} },
     '@/data/menuCategories': menuCategories,
+    '@/data/menuOperations':ops,'@/context/MenuOperationsContext':{useMenuOperations:()=>({config:ops.defaultMenuOperations,ready:true})},
     'next/dynamic': { default: () => 'FoodDetailsModal' }, './MenuItemImage': { default: 'MenuItemImage' },
   });
   function render() {
@@ -92,6 +96,10 @@ assert.equal(chooseButton.props.children, 'Choose');
 assert.ok(!nodes(todayCards[1]).some(node => node.type === 'button'), 'Unavailable foods offer no ordering button');
 chooseButton.props.onClick();
 assert.equal(today.render().find(node => node.type === 'FoodDetailsModal').props.item.id, 'today');
+const soupToday=renderMenu('', 'today', [...items,{...items[0],id:'soup',category:'SOUP'}]);
+soupToday.tree.find(node=>node.type==='button'&&node.props.children==='Traditional Soups').props.onClick();
+assert.deepEqual(soupToday.render().filter(node=>node.type==='article').map(node=>node.key),['soup']);
+assert.deepEqual(soupToday.navigations,[]);
 const back = today.tree.find(node => node.type === 'button' && node.props.children?.includes('Browse Menu Categories'));
 assert.ok(back);
 back.props.onClick();
@@ -104,7 +112,7 @@ assert.ok(categoryGroup.props.className.includes('overflow-x-auto'));
 const categoryButtons = nodes(categoryGroup).filter(node => node.type === 'button');
 assert.ok(categoryButtons.every(button => ['shrink-0', 'whitespace-nowrap', 'text-xs', 'sm:min-h-8'].every(token => button.props.className.includes(token))));
 assert.deepEqual(categoryButtons.map(button => button.props.children), [
-  'Main Dishes', 'Assorted Meat & Finger Foods', 'Combo', 'Drinks',
+  'Main Dishes', 'Traditional Soups', 'Assorted Meat & Finger Foods', 'Combo', 'Drinks',
   'Starters', 'Sauce', 'Vegan Food', 'Protein', 'BBQ', 'Sides', 'Snacks',
 ]);
 assert.deepEqual(categoryButtons.filter(button => button.props['aria-pressed']).map(button => button.props.children), ['Main Dishes']);
@@ -119,7 +127,7 @@ assert.equal(renderMenu('filter=today', undefined).tree.filter(node => node.type
 const vegan = renderMenu('filter=vegan', undefined);
 assert.deepEqual(vegan.tree.filter(node => node.type === 'article').map(node => node.key), ['other']);
 assert.ok(renderMenu('', undefined).tree.some(node => node.type === 'button' && node.props.children === 'Sides'));
-console.log('PASS: Today’s Menu links, dedicated route, fixed filter, order availability, category navigation, all 11 visible filters, selected-category results, and legacy filters.');
+console.log('PASS: Today’s Menu links, dedicated route, fixed filter, order availability, category navigation, all 12 visible filters, selected-category results, and legacy filters.');
 
 // Compact cards preserve the actual photo, prices, availability, and the order modal.
 const compact = renderMenu('', undefined, [

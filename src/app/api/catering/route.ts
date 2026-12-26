@@ -517,6 +517,7 @@ export async function POST(
         notes ||
         null,
 
+      finance: {paymentStatus:"pending",method:null,paymentDate:null,baseAmount:null,deliveryCharge:0,vatAmount:null,refunds:[]},
       notificationStatus: {
         restaurantEmail:
           "pending",

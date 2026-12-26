@@ -31,7 +31,7 @@ const byId = new Map(items.map(item => [item.id, item]));
 assert.equal(items.length, 104, '99 previously grouped items minus three fish rows plus eight plain proteins');
 assert.equal(new Set(items.map(item => item.id)).size, items.length);
 const expected = {
-  'ASSORTED MEAT & FINGER FOODS': 8, 'MAIN DISH': 24, 'COMBO OPTIONS': 19, DRINKS: 10,
+  'ASSORTED MEAT & FINGER FOODS': 8, 'MAIN DISH': 13, SOUP: 11, 'COMBO OPTIONS': 19, DRINKS: 10,
   STARTER: 6, SAUCE: 9, 'VEGAN OPTIONS': 2, PROTEIN: 8, BBQ: 2, SIDES: 9, SNACKS: 7,
 };
 for (const [category] of menuCategoryGroups) assert.equal(items.filter(item => item.category === category).length, expected[category], category);
@@ -105,7 +105,7 @@ assert.equal(rows.get('boiled-yam').image, 'custom');
 assert.equal(rows.get('boiled-yam').available, true);
 assert.equal(rows.get('boiled-yam').isTodayMenu, true);
 assert.equal(rows.get('boiled-yam').sizes[0].price, 12);
-assert.equal(rows.get('egusi-soup').category, 'MAIN DISH');
+assert.equal(rows.get('egusi-soup').category, 'SOUP');
 assert.equal(rows.get('egusi-soup').addOns.find(addOn => addOn.name === 'EBA').price, 9);
 assert.equal(rows.get('cowleg').archived, true);
 assert.equal(rows.get('cowleg').image, 'history');
@@ -135,6 +135,8 @@ deps.set('react', {
   useEffect: () => {},
   useMemo: fn => fn(),
 });
+deps.set('next/link',{default:'Link'});
+deps.set('@/context/MenuOperationsContext',{useMenuOperations:()=>({config:load('src/data/menuOperations.ts').defaultMenuOperations,ready:true})});
 deps.set('next/navigation', { useRouter: () => ({ push() {} }) });
 deps.set('lucide-react', {});
 deps.set('@/context/AdminAuthContext', { useAdminAuth: () => ({ loading: false }) });
@@ -155,7 +157,7 @@ function categoryButtons(tree) {
 }
 const articleIds = tree => tree.filter(node => node.type === 'article').map(node => node.key).sort();
 let adminTree = render();
-assert.equal(adminTree.filter(node => node.type === 'details').length, 0);
+assert.equal(adminTree.filter(node => node.type === 'details').length, 1);
 assert.deepEqual(categoryButtons(adminTree).map(button => button.props.children[0]), menuCategoryGroups.map(([, label]) => label));
 assert.equal(categoryButtons(adminTree)[0].key, "MAIN DISH");
 assert.deepEqual(categoryButtons(adminTree).filter(button => button.props['aria-pressed']).map(button => button.key), ['MAIN DISH']);
@@ -189,6 +191,6 @@ assert.ok(archivedToggle);
 archivedToggle.props.onClick();
 adminTree = render();
 assert.equal(articleIds(adminTree).length, 0);
-assert.equal(categoryButtons(adminTree).length, 11);
+assert.equal(categoryButtons(adminTree).length, 12);
 assert.ok(adminTree.some(node => node.type === 'h2' && node.props.children === 'Archived Foods'));
-console.log('PASS: all eleven admin category buttons, default selection, category switching, vegan overlap, search, archived view, and management actions.');
+console.log('PASS: all twelve admin category buttons, default selection, category switching, vegan overlap, search, archived view, and management actions.');

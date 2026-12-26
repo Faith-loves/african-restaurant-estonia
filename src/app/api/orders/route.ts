@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 
 import { adminAuth } from "@/lib/firebase/admin";
@@ -10,7 +10,8 @@ import {
 } from "@/lib/email/orderEmails";
 import { createAdminNotification } from "@/lib/admin/notifications";
 import { retiredMenuIds, isAddOnOnlyMenuItem, projectMenuClassification } from "@/data/menuCategories";
-import { canonicalAddOnName, getMenuAddOns } from "@/data/menuAddOnGroups";
+import { canonicalAddOnName } from "@/data/menuAddOnGroups";
+import { defaultMenuOperations, validateMenuOperations, effectiveAddOnGroups } from "@/data/menuOperations";
 import { addOnCost, MAX_ADD_ON_QUANTITY } from "@/lib/cartAddOns";
 import { allowPublicMutation } from "@/lib/server/rateLimit";
 import { getGuestTokenFromRequest, hashGuestToken } from "@/lib/server/guestSession";
@@ -58,6 +59,7 @@ type OrderRequestBody = {
   details?: SubmittedOrderDetails;
   items?: SubmittedCartItem[];
   idempotencyKey?: unknown;
+  confirmCurrentPrices?: unknown;
 };
 
 type FirestoreMenuSize = {
@@ -462,6 +464,8 @@ export async function POST(
     const menuDocuments = await adminDb.getAll(
       ...[...new Set(menuItemIds)].map((id) => adminDb.collection("menuItems").doc(id))
     );
+    const operationsSnapshot = await adminDb.collection("settings").doc("menuOperations").get();
+    const menuOperations = operationsSnapshot.exists ? validateMenuOperations(operationsSnapshot.data()) : defaultMenuOperations;
     const menuById = new Map(menuDocuments.map((document) => [document.id, document]));
 
     for (
@@ -691,6 +695,9 @@ export async function POST(
           selectedSize.price
         );
 
+      if (body.confirmCurrentPrices === true && (typeof submittedItem.size?.price !== "number" || roundCurrency(submittedItem.size.price) !== selectedSizePrice)) {
+        return NextResponse.json({error: `The price of ${menuName} has changed. Please edit this item in your cart and review the new total.`},{status:409});
+      }
       const requestedAddOns =
         Array.isArray(
           submittedItem.addOns
@@ -699,15 +706,15 @@ export async function POST(
           : [];
 
       const classification = projectMenuClassification(menuItemId, { ...menuItem });
-      const menuAddOns = getMenuAddOns({
+      const menuAddOns = effectiveAddOnGroups({
         id: menuItemId,
         name: menuName,
-        category: menuItem.category === "SOUP" ? "SOUP" : classification.category,
+        category: classification.category,
         isVegan: classification.isVegan,
         isSoup: classification.isSoup,
         addOns: (Array.isArray(menuItem.addOns) ? menuItem.addOns : []).filter((addOn): addOn is { name: string; price?: number } =>
           !!addOn && typeof addOn.name === "string" && (addOn.price === undefined || typeof addOn.price === "number")),
-      });
+      }, menuOperations).flatMap(group => group.items);
       const validatedAddOns: { name: string; price: number; quantity: number }[] = [];
 
       const usedAddOnNames =
@@ -790,6 +797,9 @@ export async function POST(
           );
         }
 
+        if (body.confirmCurrentPrices === true && (typeof requestedAddOn.price !== "number" || roundCurrency(requestedAddOn.price) !== roundCurrency(matchingAddOn.price))) {
+          return NextResponse.json({error: `The price of ${requestedName} has changed. Please edit this item in your cart and review the new total.`},{status:409});
+        }
         usedAddOnNames.add(
           normalisedName
         );
@@ -983,6 +993,8 @@ export async function POST(
 
       deliveryCharge:
         null,
+
+      finance: {paymentStatus:"pending",method:null,paymentDate:null,baseAmount:subtotal,deliveryCharge:0,vatAmount:null,refunds:[]},
 
       total:
         subtotal,

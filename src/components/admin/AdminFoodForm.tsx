@@ -1,6 +1,9 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
+import { useMenuOperations } from "@/context/MenuOperationsContext";
+import { categoryPairs, effectiveAddOnGroups } from "@/data/menuOperations";
 
 import type {
   ChangeEvent,
@@ -37,8 +40,8 @@ import {
   db,
 } from "@/lib/firebase/client";
 
-import { MENU_CATEGORY_REVISION, menuCategoryGroups, menuCategoryLabel } from "@/data/menuCategories";
-import { getMenuAddOnGroups, isSoup } from "@/data/menuAddOnGroups";
+import { MENU_CATEGORY_REVISION } from "@/data/menuCategories";
+import { isSoup } from "@/data/menuAddOnGroups";
 
 import {
   deleteMenuImage,
@@ -97,7 +100,7 @@ type EditableAddOn = {
   price: string;
 };
 
-const categories = menuCategoryGroups.map(([category]) => category);
+
 
 const MAX_IMAGE_SIZE =
   5 * 1024 * 1024;
@@ -169,6 +172,8 @@ export default function AdminFoodForm({
   onClose: () => void;
   onSaved?: () => void;
 }) {
+  const {config,ready} = useMenuOperations();
+  const categories = categoryPairs(config,item ? [item] : []);
   const editing =
     Boolean(item);
 
@@ -508,25 +513,22 @@ export default function AdminFoodForm({
   }
 
   const [activeAddOnGroup, setActiveAddOnGroup] = useState<string | null>(null);
-  const addOnGroups = getMenuAddOnGroups({
+  const addOnGroups = effectiveAddOnGroups({
     id: item?.id ?? "", name, category, isVegan, isSoup: category === "MAIN DISH" && item?.isSoup === true,
     addOns: addOns.map(addOn => ({
       name: addOn.name,
       ...(addOn.price.trim() ? { price: Number(addOn.price) } : {}),
     })),
-  });
+  },config);
 
   const selectedAddOnGroup = addOnGroups.find(group => group.label === activeAddOnGroup);
 
-  function updateAddOnPrice(name: string, price: string) {
-    setAddOns(current => [...current.filter(addOn => addOn.name.trim().toLowerCase() !== name.toLowerCase()), { name, price }]);
-  }
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || !ready) return;
 
     setError("");
 
@@ -612,7 +614,7 @@ export default function AdminFoodForm({
         return;
       }
     }
-    const cleanAddOns = addOnGroups.flatMap(group => group.items);
+    const cleanAddOns = item?.addOns ?? [];
 
     const pending =
       cleanSizes.some(
@@ -909,24 +911,7 @@ export default function AdminFoodForm({
                   }
                   className="admin-input"
                 >
-                  {categories.map(
-                    (
-                      option
-                    ) => (
-                      <option
-                        key={
-                          menuCategoryLabel(option)
-                        }
-                        value={
-                          option
-                        }
-                      >
-                        {
-                          option
-                        }
-                      </option>
-                    )
-                  )}
+                  {categories.map(([option,label]) => <option key={option} value={option}>{label}</option>)}
                 </select>
               </Field>
 
@@ -1172,7 +1157,8 @@ export default function AdminFoodForm({
 
           <section className="rounded-[22px] border border-[#321B29]/10 bg-white p-5">
             <h3 className="font-[var(--font-cormorant)] text-2xl font-bold text-[#321B29]">Add-ons</h3>
-            <p className="mt-1 text-xs font-semibold text-[#151313]/60">Set the price per portion. Leave unknown prices blank to prevent ordering that extra.</p>
+            <p className="mt-1 text-xs font-semibold text-[#151313]/60">Prices and availability are shared globally. Manage them in Add-on Management.</p>
+            <Link href="/admin/addons" className="mt-2 inline-block text-xs font-bold underline">Open Add-on Management</Link>
             {addOnGroups.length === 0 ? (
               <p className="mt-3 text-sm text-[#321B29]/65">No add-ons for this category.</p>
             ) : (
@@ -1194,10 +1180,7 @@ export default function AdminFoodForm({
                       <label key={addOn.name} className="flex flex-wrap items-center justify-between gap-2 py-2">
                         <span className="flex-1 text-sm font-semibold text-[#321B29]">{addOn.name}</span>
                         <span className="flex items-center gap-1 text-sm font-bold text-[#321B29]">€
-                          <input type="number" min="0" step="0.01" aria-label={`${addOn.name} price`}
-                            value={addOns.find(entry => entry.name.toLowerCase() === addOn.name.toLowerCase())?.price ?? addOn.price ?? ""}
-                            onChange={event => updateAddOnPrice(addOn.name, event.target.value)}
-                            placeholder="Pending" className="admin-input w-28" />
+                          {addOn.price?.toFixed(2) ?? "Pending"}
                         </span>
                       </label>
                     ))}
@@ -1303,7 +1286,7 @@ export default function AdminFoodForm({
 
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || !ready}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#321B29] px-6 py-3.5 text-sm font-extrabold text-white transition hover:bg-[#D89A27] hover:text-[#321B29] disabled:opacity-60"
             >
 

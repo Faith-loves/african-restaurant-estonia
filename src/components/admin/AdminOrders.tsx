@@ -1,5 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import OrderFinancePanel from "./OrderFinancePanel";
+import SalesOverview, { initialSalesFilter } from "./SalesOverview";
+import { paymentLabel, within, recordDate, type Finance, type FinancialRecord } from "@/lib/orderFinance";
 import { addOnCost, addOnLabel } from "@/lib/cartAddOns";
 
 import { useEffect, useMemo, useState } from "react";
@@ -92,6 +96,7 @@ type FoodOrder = {
   currency: string;
   subtotal: number;
   deliveryCharge?: number | null;
+  finance?: Finance;
   total: number;
   notificationStatus?: NotificationStatus;
   createdAt?: Timestamp | null;
@@ -109,6 +114,7 @@ type CateringRequest = {
   reference: string;
   status: string;
   source?: string;
+  finance?: Finance;
   serviceType:
     | "corporate"
     | "event"
@@ -608,6 +614,24 @@ export default function AdminOrders() {
       search,
     ]);
 
+  const [salesFilter,setSalesFilter] = useState(initialSalesFilter);
+  const [filterListDates,setFilterListDates] = useState(false);
+  function matchesFinance(record:FinancialRecord) {
+    return (salesFilter.payment==="all" || (salesFilter.payment==="pending" && record.finance?.paymentStatus!=="paid") ||
+      (salesFilter.payment==="paid" && record.finance?.paymentStatus==="paid") ||
+      (salesFilter.payment==="refunded" && ["Refunded","Partially refunded"].includes(paymentLabel(record.finance)))) &&
+      (salesFilter.method==="all" || record.finance?.method===salesFilter.method) &&
+      (salesFilter.status==="all" || (salesFilter.status==="completed" && record.status==="completed") ||
+        (salesFilter.status==="cancelled" && ["cancelled","declined"].includes(record.status)) ||
+        (salesFilter.status==="pending" && !["completed","cancelled","declined"].includes(record.status)));
+  }
+  function matchesList(record:FinancialRecord) {
+    return matchesFinance(record) && (!filterListDates || within(recordDate(record.createdAt),salesFilter.start,salesFilter.end) ||
+      within(record.finance?.paymentDate??"",salesFilter.start,salesFilter.end) ||
+      record.finance?.refunds.some(refund=>within(refund.date,salesFilter.start,salesFilter.end)));
+  }
+  const reportRecords=[...filteredOrders,...filteredCatering,...filteredGiftBoxes].filter(matchesFinance);
+  const listOrders=filteredOrders.filter(matchesList),listCatering=filteredCatering.filter(matchesList),listGiftBoxes=filteredGiftBoxes.filter(matchesList);
   const [cleanupBusy, setCleanupBusy] = useState(false);
   const [cleanupMessage, setCleanupMessage] = useState("");
 
@@ -742,44 +766,10 @@ export default function AdminOrders() {
       </header>
 
       <section className="mx-auto max-w-[1500px] px-5 py-8 sm:px-8 lg:px-12">
-        <div className="overflow-hidden rounded-[28px] bg-[#321B29] p-6 text-white sm:p-8">
-          <div className="grid min-w-0 gap-7 lg:grid-cols-[1fr_auto] lg:items-end">
-            <div>
-              <ShoppingBag
-                size={25}
-                className="text-[#D89A27]"
-              />
-
-              <h2 className="mt-4 font-[var(--font-cormorant)] text-4xl font-bold sm:text-5xl">
-                Customer activity in one place.
-              </h2>
-
-              <p className="mt-3 max-w-[720px] text-sm font-semibold leading-7 text-white/60">
-                Review food orders, catering enquiries, event requests and gift box requests as they arrive.
-              </p>
-            </div>
-
-            <div className="grid min-w-0 grid-cols-3 gap-2">
-              {canOrders && <SummaryBox
-                label="Orders"
-                value={orders.length}
-              />}
-
-              {canCatering && <SummaryBox
-                label="Catering"
-                value={
-                  cateringRequests.length
-                }
-              />}
-
-              {canCatering && <SummaryBox
-                label="Gift Boxes"
-                value={
-                  giftBoxRequests.length
-                }
-              />}
-            </div>
-          </div>
+        <SalesOverview records={reportRecords} filter={salesFilter} setFilter={setSalesFilter}/>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-xs font-bold"><input type="checkbox" checked={filterListDates} onChange={event=>setFilterListDates(event.target.checked)}/> Filter order list by report dates</label>
+          {hasPermission("manageMenu")&&<Link href="/admin/addons" className="rounded-lg bg-[#321B29] px-4 py-2 text-xs font-bold text-white">Add-on Management</Link>}
         </div>
 
         {owner && canCatering && activeTab === "catering" && (cateringRequests.some(request => request.reference.startsWith("ARE-CAT-20260921-")) || cleanupMessage) && (
@@ -860,7 +850,7 @@ export default function AdminOrders() {
 
         <div className="mt-5 space-y-4">
           {activeTab === "orders" &&
-            filteredOrders.map(
+            listOrders.map(
               (order) => (
                 <OrderCard
                   key={order.id}
@@ -892,7 +882,7 @@ export default function AdminOrders() {
             )}
 
           {activeTab === "catering" &&
-            filteredCatering.map(
+            listCatering.map(
               (request) => (
                 <RequestCard
                   key={request.id}
@@ -924,7 +914,7 @@ export default function AdminOrders() {
             )}
 
           {activeTab === "gift-box" &&
-            filteredGiftBoxes.map(
+            listGiftBoxes.map(
               (request) => (
                 <RequestCard
                   key={request.id}
@@ -956,7 +946,7 @@ export default function AdminOrders() {
             )}
 
           {activeTab === "orders" &&
-            filteredOrders.length ===
+            listOrders.length ===
               0 && (
               <EmptyState
                 title="No food orders found"
@@ -965,7 +955,7 @@ export default function AdminOrders() {
             )}
 
           {activeTab === "catering" &&
-            filteredCatering.length ===
+            listCatering.length ===
               0 && (
               <EmptyState
                 title="No catering requests found"
@@ -974,7 +964,7 @@ export default function AdminOrders() {
             )}
 
           {activeTab === "gift-box" &&
-            filteredGiftBoxes.length ===
+            listGiftBoxes.length ===
               0 && (
               <EmptyState
                 title="No gift box requests found"
@@ -984,26 +974,6 @@ export default function AdminOrders() {
         </div>
       </section>
     </main>
-  );
-}
-
-function SummaryBox({
-  label,
-  value,
-}: {
-  label: string;
-  value: number;
-}) {
-  return (
-    <div className="min-w-[95px] rounded-2xl border border-white/10 bg-white/10 p-3 text-center">
-      <p className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-white/45">
-        {label}
-      </p>
-
-      <p className="mt-1 font-[var(--font-cormorant)] text-3xl font-bold text-[#D89A27]">
-        {value}
-      </p>
-    </div>
   );
 }
 
@@ -1055,6 +1025,7 @@ function OrderCard({
               <span className="rounded-full bg-[#321B29] px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-white">
                 Food Order
               </span>
+              <span className="rounded-full border px-3 py-1 text-xs font-bold">{paymentLabel(order.finance)}</span>
 
               <span
                 className={`rounded-full border px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.1em] ${statusClasses(
@@ -1341,6 +1312,7 @@ function OrderCard({
                 </span>
               </div>
 
+              {typeof order.deliveryCharge==="number"&&<div className="mt-2 flex justify-between text-sm font-bold"><span>Delivery charge</span><span>{formatMoney(order.deliveryCharge,order.currency)}</span></div>}
               <div className="mt-2 flex items-center justify-between font-extrabold text-[#321B29]">
                 <span>Total</span>
                 <span className="text-lg">
@@ -1353,6 +1325,7 @@ function OrderCard({
             </div>
           </div>
 
+          <OrderFinancePanel record={order} collection="orders" />
           {order.notes && (
             <TextBox
               title="Customer Notes"
@@ -1392,6 +1365,7 @@ function RequestCard({
         <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border px-3 py-1 text-xs font-bold">{paymentLabel(request.finance)}</span>
               <span className="rounded-full bg-[#321B29] px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-white">
                 {serviceLabel(
                   request.serviceType
@@ -1692,6 +1666,7 @@ function RequestCard({
             />
           )}
 
+          <OrderFinancePanel record={request} collection="cateringRequests" />
           <NotificationBox
             status={
               request.notificationStatus
