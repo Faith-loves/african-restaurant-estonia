@@ -1300,7 +1300,7 @@ function OrderCard({
                           ?.length >
                           0 && (
                           <p className="mt-1 text-xs font-semibold leading-5 text-[#151313]/50">
-                            Add-ons:{" "}
+                            Add-ons per portion:{" "}
                             {item.addOns
                               .map(
                                 (

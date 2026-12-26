@@ -79,28 +79,41 @@ const { default: Modal } = load('src/components/menu/FoodDetailsModal.tsx', {
   react: {
     useState: initial => {
       const i = index++;
-      if (!(i in state)) state[i] = initial;
+      if (!(i in state)) state[i] = typeof initial === 'function' ? initial() : initial;
       return [state[i], value => { state[i] = typeof value === 'function' ? value(state[i]) : value; }];
     },
     useMemo: fn => fn(),
     useEffect: () => {},
   },
   'lucide-react': {},
-  '@/context/CartContext': { useCart: () => ({ addItem: value => { saved = value; }, updateItem: () => {}, openCart: () => {} }) },
+  './MenuItemImage': { default: 'MenuItemImage' },
+  '@/context/CartContext': { useCart: () => ({ addItems: value => { saved = value; }, updateItems: (id, value) => { saved = value; }, openCart: () => {} }) },
   '@/data/menuAddOnGroups': groups,
   '@/lib/cartAddOns': cartAddOns,
   '@/lib/analytics/ga4': {},
   '@/context/AnalyticsConsentContext': { useAnalyticsConsent: () => ({ consent: false }) },
 });
-const item = { ...soup, sizes: [{ label: 'Regular', price: 10 }], available: true, pricePending: false, isTodayMenu: true };
-function render() { index = 0; return nodes(Modal({ item, onClose() {} })); }
+let item = { ...soup, sizes: [{ label: 'Regular', price: 10 }], available: true, pricePending: false, isTodayMenu: true };
+let editingItem = null;
+function render() {
+  index = 0;
+  const component = Modal({ item, editingItem, onClose() {} });
+  return nodes(component.type(component.props));
+}
 let tree = render();
-assert.ok(tree.some(node => node.type === 'details' && node.key === 'Extra Protein'));
+function openGroup(label) {
+  const button = tree.find(node => node.type === 'button' && node.key === label);
+  assert.ok(button, label);
+  if (!button.props['aria-expanded']) button.props.onClick();
+  tree = render();
+}
+openGroup('Extra Protein');
 let increase = tree.find(node => node.props?.['aria-label'] === 'Increase Chicken');
 assert.equal(increase.props.disabled, false);
 increase.props.onClick(); increase.props.onClick(); increase.props.onClick();
 tree = render();
 assert.ok(tree.find(node => node.props?.['aria-label'] === 'Increase Goat Meat').props.disabled);
+openGroup('Drinks');
 const drinks = tree.find(node => node.props?.['aria-label'] === 'Increase Coca-Cola 0.50 L');
 drinks.props.onClick(); drinks.props.onClick();
 tree = render();
@@ -108,7 +121,7 @@ const save = tree.find(node => node.type === 'button' && node.props.children ===
   tree.find(node => node.type === 'button' && JSON.stringify(node.props.children).includes('Add to Cart'));
 assert.ok(save, 'Order button is present');
 save.props.onClick();
-assert.deepEqual(saved.addOns, [{ name: 'Coca-Cola 0.50 L', price: 3, quantity: 2 }, { name: 'Chicken', price: 6.5, quantity: 3 }]);
+assert.deepEqual(saved[0].addOns, [{ name: 'Coca-Cola 0.50 L', price: 3, quantity: 2 }, { name: 'Chicken', price: 6.5, quantity: 3 }]);
 console.log('PASS: actual modal quantity controls, pending-price guard, and saved cart quantities.');
 
 // Exercise both controls for each priced add-on group, including fractional cutlery.
@@ -119,7 +132,8 @@ function orderTotal() {
   return tree.find(node => node.type === 'button' && typeof node.props.children === 'string' && node.props.children.startsWith('Add to Cart · €')).props.children;
 }
 assert.equal(orderTotal(), 'Add to Cart · €10.00');
-for (const [name, price] of [['Chicken', 6.5], ['Coca-Cola 0.50 L', 3], ['Egg Sauce', 10], ['Fried Yam', 9.5], ['Eba', 5], ['Cutlery', 0.4]]) {
+for (const [group, name, price] of [['Extra Protein','Chicken', 6.5], ['Drinks','Coca-Cola 0.50 L', 3], ['Sauce','Egg Sauce', 10], ['Sides','Fried Yam', 9.5], ['Swallow','Eba', 5], ['Cutlery','Cutlery', 0.4]]) {
+  openGroup(group);
   assert.equal(control('Decrease ' + name).props.disabled, true);
   for (let qty = 1; qty <= 7; qty++) {
     control('Increase ' + name).props.onClick(); tree = render();
@@ -132,8 +146,65 @@ for (const [name, price] of [['Chicken', 6.5], ['Coca-Cola 0.50 L', 3], ['Egg Sa
   assert.equal(control('Decrease ' + name).props.disabled, true);
 }
 control('Increase Cutlery').props.onClick(); tree = render();
-control('Increase quantity').props.onClick(); tree = render();
+control('Increase Regular quantity').props.onClick(); tree = render();
 assert.equal(orderTotal(), 'Add to Cart · €20.80');
-control('Decrease quantity').props.onClick(); tree = render();
+control('Decrease Regular quantity').props.onClick(); tree = render();
 assert.equal(orderTotal(), 'Add to Cart · €10.40');
 console.log('PASS: all six add-on group quantity increases/decreases, cutlery at €0.40, and meal quantity totals.');
+
+// Mixed portions are saved as separate cart lines, using actual selected sizes.
+function chooseSize(label, count) {
+  for (let n = 0; n < count; n++) {
+    control('Increase ' + label + ' quantity').props.onClick();
+    tree = render();
+  }
+}
+function saveSelection() {
+  tree.find(node => node.type === 'button' && typeof node.props.children === 'string' &&
+    /^(Add to Cart|Update Cart) · €/.test(node.props.children)).props.onClick();
+}
+item = { ...item, id: 'achi-soup', name: 'Achi Soup', sizes: [{label:'Small',price:15},{label:'Large',price:25}] };
+state.length = 0; tree = render();
+assert.equal(orderTotal(), 'Add to Cart · €0.00');
+chooseSize('Small', 1); chooseSize('Large', 3);
+assert.equal(orderTotal(), 'Add to Cart · €90.00');
+control('Decrease Large quantity').props.onClick(); tree = render();
+assert.equal(orderTotal(), 'Add to Cart · €65.00');
+chooseSize('Large', 1);
+saveSelection();
+assert.deepEqual(saved.map(line => [line.size.label,line.quantity,line.size.price]), [['Small',1,15],['Large',3,25]]);
+openGroup('Cutlery');
+control('Increase Cutlery').props.onClick(); tree = render();
+assert.equal(orderTotal(), 'Add to Cart · €91.60');
+saveSelection();
+assert.ok(saved.every(line => line.addOns[0].quantity === 1));
+editingItem = { ...saved[1], id:'large-cart-line' }; state.length = 0; tree = render();
+assert.equal(control('Small quantity').props.children, 0);
+assert.equal(control('Large quantity').props.children, 3);
+chooseSize('Small', 1);
+saveSelection();
+assert.deepEqual(saved.map(line => [line.size.label,line.quantity]), [['Small',1],['Large',3]]);
+editingItem = null;
+
+// The same component supports all product categories and all saved portion labels.
+for (const food of catalogue.filter(food => food.sizes.length > 1)) {
+  item = { ...food, available:true, isTodayMenu:true, pricePending:false, archived:false,
+    sizes: food.sizes.map((size,index) => ({...size, price:index+2})) };
+  state.length = 0; tree = render();
+  chooseSize(item.sizes[0].label,5);
+  chooseSize(item.sizes[1].label,7);
+  assert.equal(orderTotal(),'Add to Cart · €31.00',food.id);
+  saveSelection();
+  assert.deepEqual(saved.map(line => line.quantity),[5,7],food.id);
+}
+item = { ...catalogue.find(food => food.id === 'coca-cola-can'), available:true, isTodayMenu:true, pricePending:false };
+state.length = 0; tree = render();
+chooseSize('Can 0.33 L',5); chooseSize('0.50 L',2);
+assert.equal(orderTotal(),'Add to Cart · €18.25');
+saveSelection();
+assert.deepEqual(saved.map(line => [line.size.label,line.quantity]), [['Can 0.33 L',5],['0.50 L',2]]);
+for(let n=0;n<5;n++){control('Decrease Can 0.33 L quantity').props.onClick(); tree=render();}
+assert.equal(orderTotal(),'Add to Cart · €6.00');
+saveSelection();
+assert.deepEqual(saved.map(line=>line.quantity),[2]);
+console.log('PASS: mixed portions, quantity independence, editing, every multi-size catalogue item and simultaneous Coke volumes.');

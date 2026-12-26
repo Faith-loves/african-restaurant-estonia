@@ -18,12 +18,12 @@ function load(file, deps = {}) {
 const menuAddOns = load('src/data/menuAddOns.ts', { '@/data/menuCategories': menuCategories });
 const menuAddOnGroups = load('src/data/menuAddOnGroups.ts', { '@/data/menuCategories': menuCategories, '@/data/menuAddOns': menuAddOns });
 const cartAddOns = load('src/lib/cartAddOns.ts');
-async function scenario({ unavailable = false, failEmail = false, invalid = false, itemId = 'jollof', category, isVegan = false, extras = [{ name: 'Plantain', price: 0 }], expectedStatus, expectedSubtotal = 48 } = {}) {
+async function scenario({ unavailable = false, failEmail = false, invalid = false, itemId = 'jollof', category, isVegan = false, extras = [{ name: 'Plantain', price: 0 }], expectedStatus, expectedSubtotal = 48, mixedSizes = false } = {}) {
   let saved;
   let batchReads = 0;
   let emailStarts = 0;
   const waits = [];
-  const menu = { category, isVegan, name: 'Jollof', available: !unavailable, isTodayMenu: true, sizes: [{ label: 'Regular', price: 10 }], addOns: [{ name: 'Plantain', price: 2 }, { name: 'Chicken', price: 4.25 }] };
+  const menu = { category, isVegan, name: 'Jollof', available: !unavailable, isTodayMenu: true, sizes: mixedSizes ? [{label:'Small',price:15},{label:'Large',price:25}] : [{ label: 'Regular', price: 10 }], addOns: [{ name: 'Plantain', price: 2 }, { name: 'Chicken', price: 4.25 }] };
   const db = {
     collection: () => ({ doc: id => ({ id, get: async () => ({ exists: false }), create: async value => { saved = value; }, update: async () => {} }) }),
     getAll: async (...refs) => { batchReads++; assert.equal(refs.length, 1); return refs.map(ref => ({ id: ref.id, exists: true, data: () => menu })); },
@@ -53,7 +53,7 @@ async function scenario({ unavailable = false, failEmail = false, invalid = fals
     return dependencies[name];
   }, loadedModule, loadedModule.exports, { ...console, error: (...args) => errors.push(args) });
   const item = { menuItemId: itemId, quantity: 2, size: { label: 'Regular', price: 0.01 }, addOns: extras };
-  const response = await loadedModule.exports.POST(new Request('https://example.com/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idempotencyKey: '12345678-1234-1234-1234-123456789012', details: { fulfilment: 'pickup', name: 'Test Customer', phone: '+3721234567', email: 'test@example.com' }, items: invalid ? [null] : [item, item] }) }));
+  const response = await loadedModule.exports.POST(new Request('https://example.com/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idempotencyKey: '12345678-1234-1234-1234-123456789012', details: { fulfilment: 'pickup', name: 'Test Customer', phone: '+3721234567', email: 'test@example.com' }, items: invalid ? [null] : mixedSizes ? [{...item, quantity:1, size:{label:'Small',price:0.01}},{...item, quantity:3,size:{label:'Large',price:0.01}}] : [item, item] }) }));
   const blocked = menuCategories.retiredMenuIds.has(itemId) || category === "SWALLOW/FUFU" || category === "EXTRA PROTEIN";
   assert.equal(response.status, expectedStatus ?? (invalid ? 400 : unavailable || blocked ? 409 : 201));
   if (response.status === 201) {
@@ -61,6 +61,10 @@ async function scenario({ unavailable = false, failEmail = false, invalid = fals
     if (extras.length) assert.equal(saved.items[0].addOns[0]?.quantity, extras[0]?.quantity ?? 1);
     else assert.equal(saved.items[0].addOns.length, 0);
     assert.equal(saved.items.length, 2, 'Keep separate order lines');
+    if (mixedSizes) {
+      assert.deepEqual(saved.items.map(line => [line.size.label,line.size.price,line.quantity]), [['Small',15,1],['Large',25,3]]);
+      assert.deepEqual(saved.items.map(line => line.lineTotal), extras.length ? [15.4,76.2] : [15,75]);
+    }
     assert.equal(batchReads, 1);
     assert.equal(errors.length, failEmail ? 2 : 0);
     assert.equal(emailStarts, 2, 'Attempt both emails even during an outage');
@@ -68,6 +72,8 @@ async function scenario({ unavailable = false, failEmail = false, invalid = fals
 }
 await Promise.race([
   (async () => { await scenario(); await scenario({ unavailable: true }); await scenario({ invalid: true }); await scenario({ failEmail: true }); await scenario({ itemId: "cowleg" }); await scenario({ itemId: "hake" }); await scenario({ itemId: "mackerel" }); await scenario({ itemId: "fried-fish" }); await scenario({ itemId: "egg", category: "PROTEIN" }); await scenario({ itemId: "fish", category: "PROTEIN" }); await scenario({ itemId: "eba", category: "SWALLOW/FUFU" }); await scenario({ itemId: "extra", category: "EXTRA PROTEIN" });
+    await scenario({ mixedSizes:true, itemId:'achi-soup', extras:[], expectedSubtotal:90 });
+    await scenario({ mixedSizes:true, itemId:'achi-soup', extras:[{name:'Cutlery',quantity:1,price:0.01}], expectedSubtotal:91.6 });
     await scenario({ extras: [{ name: "Chicken", quantity: 3, price: 0.01 }], expectedSubtotal: 91 });
     await scenario({ extras: [{ name: "Chicken", quantity: 0 }], expectedStatus: 400 });
     await scenario({ extras: [{ name: "Chicken", quantity: 1.5 }], expectedStatus: 400 });
