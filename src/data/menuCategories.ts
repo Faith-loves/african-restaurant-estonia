@@ -1,9 +1,10 @@
 import type { MenuCategory } from "@/types/menu";
 
-export const MENU_CATEGORY_REVISION = "owner-category-groups-v1";
+export const MENU_CATEGORY_REVISION = "owner-category-groups-v2";
 
 export const menuCategoryGroups = [
   ["MAIN DISH", "Main Dishes"],
+  ["SOUP", "Traditional Soups"],
   ["ASSORTED MEAT & FINGER FOODS", "Assorted Meat & Finger Foods"],
   ["COMBO OPTIONS", "Combo"],
   ["DRINKS", "Drinks"],
@@ -69,12 +70,12 @@ export function isAddOnOnlyMenuItem(id: string, category: unknown) {
 
 export function normalizeMenuCategory(category: unknown): MenuCategory {
   switch (category) {
-    case "MAIN DISHES":
-    case "SOUP": return "MAIN DISH";
+    case "MAIN DISHES": return "MAIN DISH";
     case "PROTEINS": return "PROTEIN";
     case "SWALLOW/FUFU": return "SWALLOW/FUFU";
     case "CHEF'S SPECIAL": return "CHEF'S SPECIAL";
-    default: return menuCategoryGroups.find(([key]) => key === category)?.[0] ?? "MAIN DISH";
+    default: if (typeof category === "string" && /^CUSTOM:[a-z0-9-]+$/.test(category)) return category as MenuCategory;
+      return menuCategoryGroups.find(([key]) => key === category)?.[0] ?? "MAIN DISH";
   }
 }
 
@@ -85,6 +86,7 @@ export function categoryForItem(id: string, original: unknown): MenuCategory {
   if (snackIds.has(id)) return "SNACKS";
   if (sauceIds.has(id)) return "SAUCE";
   if (drinkIds.has(id)) return "DRINKS";
+  if (traditionalSoupIds.has(id)) return "SOUP";
   if (mainDishIds.has(id)) return "MAIN DISH";
   if (id === "vegan-jollof-rice" || id === "vegan-fried-rice") return "VEGAN OPTIONS";
   if (plainProteinIds.has(id)) return "PROTEIN";
@@ -95,14 +97,18 @@ export function categoryForItem(id: string, original: unknown): MenuCategory {
 }
 
 export function menuCategoryLabel(category: unknown) {
-  return menuCategoryGroups.find(([key]) => key === normalizeMenuCategory(category))?.[1] ?? String(category ?? "Uncategorised");
+  return menuCategoryGroups.find(([key]) => key === normalizeMenuCategory(category))?.[1] ?? String(category ?? "Uncategorised").replace(/^CUSTOM:/, "").replaceAll("-", " ");
 }
 
 /** Project old records onto the approved taxonomy until their metadata is saved.
  * The revision prevents later admin edits from being overwritten. */
 export function projectMenuClassification(id: string, record: Record<string, unknown>) {
-  const revised = record.menuCategoryRevision === MENU_CATEGORY_REVISION;
-  const category = revised ? normalizeMenuCategory(record.category) : categoryForItem(id, record.category);
+  const revised = record.menuCategoryRevision === MENU_CATEGORY_REVISION || record.menuCategoryRevision === "owner-category-groups-v1";
+  const traditional = traditionalSoupIds.has(id) || record.category === "SOUP" ||
+    ((record.category === "MAIN DISH" || record.category === "MAIN DISHES") &&
+      (record.isSoup === true || (typeof record.name === "string" && /\bsoup\b/i.test(record.name) && !/pepper\s*soup/i.test(record.name))));
+  const category = traditional && !starterIds.has(id) && record.menuCategoryRevision !== MENU_CATEGORY_REVISION && (traditionalSoupIds.has(id) || ["MAIN DISH", "MAIN DISHES", "SOUP"].includes(String(record.category)))
+    ? "SOUP" : revised ? normalizeMenuCategory(record.category) : categoryForItem(id, record.category);
   const rawTags = Array.isArray(record.tags) ? record.tags.filter((tag): tag is string => typeof tag === "string") : [];
   const knownNonVegan = plainProteinIds.has(id) || nonVeganIds.has(id) || (id.startsWith("combo-") && !veganIds.has(id));
   const isVegan = category === "VEGAN OPTIONS" || (revised
@@ -113,7 +119,7 @@ export function projectMenuClassification(id: string, record: Record<string, unk
   return {
     category,
     isVegan,
-    isSoup: traditionalSoupIds.has(id) || record.category === "SOUP" || (category === "MAIN DISH" && record.isSoup === true),
+    isSoup: traditionalSoupIds.has(id) || category === "SOUP" || (category === "MAIN DISH" && record.isSoup === true),
     tags,
     ...(record.category === "CHEF'S SPECIAL" && !revised ? { isChefSpecial: true } : {}),
   };

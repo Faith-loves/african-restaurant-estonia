@@ -68,6 +68,7 @@ export async function GET(request: Request) {
           status: typeof data.status === "string" ? data.status : "pending_confirmation",
           fulfilment: data.fulfilment === "delivery" ? "delivery" : "pickup",
           subtotal: typeof data.subtotal === "number" ? data.subtotal : 0,
+          deliveryCharge: typeof data.deliveryCharge === "number" ? data.deliveryCharge : null,
           total: typeof data.total === "number" ? data.total : typeof data.subtotal === "number" ? data.subtotal : 0,
           currency: typeof data.currency === "string" ? data.currency : "EUR",
           createdAt: dateValue(data.createdAt),

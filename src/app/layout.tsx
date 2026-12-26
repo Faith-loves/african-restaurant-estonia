@@ -1,3 +1,4 @@
+import { MenuOperationsProvider } from "@/context/MenuOperationsContext";
 import type { Metadata, Viewport } from "next";
 
 import {
@@ -157,6 +158,7 @@ export default function RootLayout({
 
           <GuestSessionProvider>
 
+          <MenuOperationsProvider>
           <CartProvider>
 
           <CustomerEntryGate>
@@ -178,6 +180,7 @@ export default function RootLayout({
           </CustomerEntryGate>
 
           </CartProvider>
+          </MenuOperationsProvider>
 
           </GuestSessionProvider>
 

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   useEffect,
@@ -35,36 +35,35 @@ import {
   menuImageById,
 } from "@/data/menuData";
 
-import { menuCategoryGroups, matchesMenuCategory, projectMenuClassification } from "@/data/menuCategories";
+import { matchesMenuCategory, projectMenuClassification } from "@/data/menuCategories";
 
 import type {
   MenuAddOn,
-  MenuCategory,
   MenuItem,
   MenuSize,
 } from "@/types/menu";
 
 import dynamic from "next/dynamic";
+import { useMenuOperations } from "@/context/MenuOperationsContext";
+import { categoryPairs } from "@/data/menuOperations";
 
 const FoodDetailsModal = dynamic(() => import("./FoodDetailsModal"));
 import MenuItemImage from "./MenuItemImage";
 
-type FilterCategory = (typeof menuCategoryGroups)[number][0];
+type FilterCategory = string;
 const DEFAULT_CATEGORY: FilterCategory = "MAIN DISH";
 
 type FirestoreMenuRecord =
   Record<string, unknown>;
 
-const categories = menuCategoryGroups.map(([category]) => category);
+
 // Render the known catalogue immediately on the browse page. Prices and today’s
 // availability remain gated until Firestore confirms the server snapshot.
 const browseCatalogue = catalogMenuItems
   .filter(item => !item.archived && !isHiddenMenuRecord(item.id, item.category))
   .sort((a, b) => a.name.localeCompare(b.name));
-const catalogComboIds = new Set(catalogMenuItems.filter(item => item.category === "COMBO OPTIONS").map(item => item.id));
-const categoryLabels: Partial<Record<MenuCategory, string>> = {
-  "CHEF'S SPECIAL": "Chef's Special", ...Object.fromEntries(menuCategoryGroups),
-};
+
+
 
 function normalizeSizes(
   value: unknown
@@ -343,6 +342,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
   const searchParams =
     useSearchParams();
   const { consent } = useAnalyticsConsent();
+  const {config, ready: operationsReady, error: operationsError, refresh: refreshOperations} = useMenuOperations();
 
   const requestedFilter = fixedFilter ?? searchParams.get("filter");
   const specialFilter =
@@ -376,7 +376,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
     activeCategory,
     setActiveCategory,
   ] =
-    useState<FilterCategory>(DEFAULT_CATEGORY);
+    useState<FilterCategory>("");
 
   const [
     search,
@@ -413,13 +413,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
             snapshot.docs
               .filter(
                 (menuDocument) => {
-                  const category = projectMenuClassification(menuDocument.id, menuDocument.data()).category;
-
-                  return (
-                    !isHiddenMenuRecord(menuDocument.id, menuDocument.data().category) &&
-                    (category !== "COMBO OPTIONS" ||
-                      catalogComboIds.has(menuDocument.id))
-                  );
+                  return !isHiddenMenuRecord(menuDocument.id, menuDocument.data().category);
                 }
               )
               .map(
@@ -539,8 +533,12 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
       specialFilter,
     ]);
 
+  const categories = categoryPairs(config,menuItems);
+  const categoryLabels = Object.fromEntries(categories);
+  const effectiveCategory = categories.some(([id]) => id === activeCategory) ? activeCategory :
+    (specialFilter === "today" ? categories.find(([id]) => menuItems.some(item => item.isTodayMenu && matchesMenuCategory(item,id)))?.[0] : undefined) ?? categories[0]?.[0] ?? DEFAULT_CATEGORY;
   const filteredItems =
-    useMemo(() => {
+    (() => {
       const searchValue =
         search
           .trim()
@@ -594,7 +592,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
               ) === true;
           }
 
-          const matchesCategory = specialFilter !== null || matchesMenuCategory(item, activeCategory);
+          const matchesCategory = (specialFilter !== null && specialFilter !== "today") || matchesMenuCategory(item, effectiveCategory);
 
           const matchesSearch =
             !searchValue ||
@@ -623,15 +621,10 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
           );
         }
       );
-    }, [
-      activeCategory,
-      menuItems,
-      search,
-      specialFilter,
-    ]);
+    })();
 
-  const analyticsListId = specialFilter || activeCategory.toLowerCase().replaceAll(" ", "-");
-  const analyticsListName = specialFilterDetails?.title || categoryLabels[activeCategory] || activeCategory;
+  const analyticsListId = specialFilter === "today" ? `today-${effectiveCategory.toLowerCase().replaceAll(" ", "-")}` : specialFilter || effectiveCategory.toLowerCase().replaceAll(" ", "-");
+  const analyticsListName = specialFilterDetails?.title || categoryLabels[effectiveCategory] || activeCategory;
 
   useEffect(() => {
     if (loading || loadError || !consent || filteredItems.length === 0) return;
@@ -676,9 +669,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
       category
     );
 
-    if (
-      specialFilter
-    ) {
+    if (specialFilter && specialFilter !== "today") {
       router.push(
         "/menu"
       );
@@ -757,6 +748,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
             </div>
           )}
 
+          {operationsError && <div role="alert" className="mt-4 text-center text-sm font-bold text-[#B9472E]">{operationsError} <button onClick={()=>void refreshOperations()} className="underline">Retry</button></div>}
           {loading && !specialFilter && (
             <p role="status" className="mx-auto mt-4 text-center text-xs font-semibold text-[#321B29]/65">Checking live prices and availability…</p>
           )}
@@ -785,7 +777,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
                         event.target.value
                       )
                     }
-                    placeholder={`Search ${specialFilterDetails?.title ?? categoryLabels[activeCategory]}...`}
+                    placeholder={`Search ${specialFilterDetails?.title ?? categoryLabels[effectiveCategory]}...`}
                     className="w-full bg-transparent text-sm font-semibold text-[#151313] outline-none placeholder:text-[#151313]/40"
                   />
 
@@ -793,11 +785,11 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
 
               </div>
 
-              {!specialFilter && (
+              {(!specialFilter || specialFilter === "today") && (
                 <div role="group" aria-label="Menu categories" className="mx-auto mt-7 flex min-w-0 flex-nowrap gap-1.5 overflow-x-auto px-1 py-1">
 
-                  {categories.map((category) => {
-                    const active = activeCategory === category;
+                  {categories.map(([category,label]) => {
+                    const active = effectiveCategory === category;
                     return (
                       <button
                         key={category}
@@ -810,7 +802,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
                             : "border-[#321B29]/15 bg-[#FFF8EC] text-[#321B29] hover:border-[#D89A27]"
                         }`}
                       >
-                        {categoryLabels[category]}
+                        {label}
                       </button>
                     );
                   })}
@@ -822,7 +814,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
                 <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 
                   {filteredItems.map((item) => {
-                    const live = !loading && !loadError;
+                    const live = !loading && !loadError && operationsReady;
                     const startingPrice = live ? getStartingPrice(item) : null;
                     const canChoose = live && canOrderImmediately(item);
                     const hasVariablePrice = startingPrice !== null && item.sizes.some(
@@ -945,7 +937,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
 
       </section>
 
-      {selectedItem && !loading && !loadError && <FoodDetailsModal
+      {selectedItem && !loading && !loadError && operationsReady && <FoodDetailsModal
         item={
           selectedItem
         }

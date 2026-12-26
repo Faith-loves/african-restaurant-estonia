@@ -2,7 +2,6 @@
 
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -38,7 +37,9 @@ import {
   menuItems as catalogMenuItems,
   menuImageById,
 } from "@/data/menuData";
-import { projectMenuClassification, menuCategoryLabel } from "@/data/menuCategories";
+import { projectMenuClassification, matchesMenuCategory } from "@/data/menuCategories";
+import { useMenuOperations } from "@/context/MenuOperationsContext";
+import { categoryPairs, operationsCategoryLabel } from "@/data/menuOperations";
 import MenuItemImage from "@/components/menu/MenuItemImage";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 
@@ -46,6 +47,7 @@ type TodayMenuItem = {
   id: string;
   name: string;
   category?: string;
+  isVegan?: boolean;
   image?: string;
 
   available: boolean;
@@ -80,6 +82,8 @@ function setsEqual(
 }
 
 export default function AdminTodayMenu() {
+  const {config} = useMenuOperations();
+  const [activeCategory,setActiveCategory] = useState("MAIN DISH");
   const router =
     useRouter();
 
@@ -185,6 +189,7 @@ export default function AdminTodayMenu() {
                 id: item.id,
                 name: item.name,
                 category: item.category,
+                isVegan: item.isVegan,
                 image: item.image,
                 available: item.available,
                 pricePending: item.pricePending === true,
@@ -207,8 +212,7 @@ export default function AdminTodayMenu() {
                 typeof data.name === "string"
                   ? (menuDocument.id === "plain-rice" && data.name === "Plain Rice" ? "White Rice" : data.name)
                   : "Unnamed Food",
-              category:
-                projectMenuClassification(menuDocument.id, data).category,
+              ...projectMenuClassification(menuDocument.id, data),
               image:
                 typeof data.image === "string"
                   ? data.image
@@ -322,20 +326,18 @@ export default function AdminTodayMenu() {
     };
   }, [authorized]);
 
+  const categories = categoryPairs(config,items);
+  const effectiveCategory = categories.some(([id]) => id === activeCategory) ? activeCategory : categories[0]?.[0] ?? "MAIN DISH";
   const filteredItems =
-    useMemo(() => {
+    (() => {
       const term =
         search
           .trim()
           .toLowerCase();
 
-      if (!term) {
-        return items;
-      }
-
-      return items.filter(
+      return items.filter(item=>matchesMenuCategory(item,effectiveCategory)).filter(
         (item) =>
-          item.name
+          !term || item.name
             .toLowerCase()
             .includes(
               term
@@ -349,10 +351,7 @@ export default function AdminTodayMenu() {
               term
             )
       );
-    }, [
-      items,
-      search,
-    ]);
+    })();
 
   const hasUnsavedChanges =
     !setsEqual(
@@ -870,6 +869,12 @@ export default function AdminTodayMenu() {
 
           </div>
 
+          <div role="group" aria-label="Today's menu categories" className="mt-4 flex flex-nowrap gap-2 overflow-x-auto py-1">
+            {categories.map(([id,label])=><button key={id} aria-pressed={effectiveCategory===id} type="button" onClick={()=>setActiveCategory(id)}
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-2 text-xs font-bold ${effectiveCategory===id?"bg-[#321B29] text-white":"bg-[#FFF8EC] text-[#321B29]"}`}>
+              {label} ({items.filter(item=>matchesMenuCategory(item,id)&&selectedIds.has(item.id)).length})
+            </button>)}
+          </div>
           <div className="mt-6 grid gap-3 md:grid-cols-2">
 
             {filteredItems.map(
@@ -937,7 +942,7 @@ export default function AdminTodayMenu() {
                                 : "text-[#B9472E]"
                             }`}
                           >
-                            {menuCategoryLabel(item.category)}
+                            {operationsCategoryLabel(item.category,config)}
                           </p>
                         )}
 

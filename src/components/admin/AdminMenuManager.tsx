@@ -33,7 +33,10 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 
-import { db } from "@/lib/firebase/client";
+import { db, auth } from "@/lib/firebase/client";
+import { useMenuOperations } from "@/context/MenuOperationsContext";
+import { categoryPairs, operationsCategoryLabel } from "@/data/menuOperations";
+import Link from "next/link";
 
 import {
   isHiddenMenuRecord,
@@ -41,7 +44,7 @@ import {
   menuImageById,
 } from "@/data/menuData";
 
-import { menuCategoryGroups, menuCategoryLabel, matchesMenuCategory, projectMenuClassification } from "@/data/menuCategories";
+import { matchesMenuCategory, projectMenuClassification } from "@/data/menuCategories";
 import AdminFoodForm, {
   AdminFoodItem,
 } from "@/components/admin/AdminFoodForm";
@@ -50,14 +53,8 @@ import ApplyMenuUpdates from "@/components/admin/ApplyMenuUpdates";
 import MenuItemImage from "@/components/menu/MenuItemImage";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 
-const catalogComboIds = new Set(
-  catalogMenuItems
-    .filter((item) => item.category === "COMBO OPTIONS")
-    .map((item) => item.id)
-);
-
 const MENU_LOAD_TIMEOUT_MS = 10_000;
-type FilterCategory = (typeof menuCategoryGroups)[number][0];
+type FilterCategory = string;
 const DEFAULT_CATEGORY: FilterCategory = "MAIN DISH";
 
 function sortMenuItems(items: AdminFoodItem[]) {
@@ -80,13 +77,12 @@ function mergeMenuSnapshot(snapshot: QuerySnapshot<DocumentData>) {
   snapshot.docs
     .filter((menuDocument) => {
       const data = menuDocument.data();
-      const category = projectMenuClassification(menuDocument.id, data).category;
 
       if (isHiddenMenuRecord(menuDocument.id, data.category)) {
         recordsById.delete(menuDocument.id);
         return false;
       }
-      return category !== "COMBO OPTIONS" || catalogComboIds.has(menuDocument.id);
+      return true;
     })
     .forEach((menuDocument) => {
       const data = menuDocument.data();
@@ -116,6 +112,9 @@ export default function AdminMenuManager() {
     useRouter();
 
   const { loading: adminLoading } = useAdminAuth();
+  const {config} = useMenuOperations();
+  const [bulkBusy,setBulkBusy] = useState(false);
+  const [bulkMessage,setBulkMessage] = useState("");
   const checkingAdmin = adminLoading;
 
   const [
@@ -291,7 +290,7 @@ export default function AdminMenuManager() {
               .includes(
                 term
               ) ||
-            menuCategoryLabel(item.category).toLowerCase().includes(term) ||
+            operationsCategoryLabel(item.category,config).toLowerCase().includes(term) ||
             (item.isVegan === true && "vegan food".includes(term))
           );
         }
@@ -300,14 +299,16 @@ export default function AdminMenuManager() {
       items,
       search,
       showArchived,
+      config,
     ]);
 
-  const categoryResults = menuCategoryGroups.map(([category, label]) => ({
+  const categoryResults = categoryPairs(config,items).map(([category, label]) => ({
     category,
     label,
     items: visibleItems.filter(item => matchesMenuCategory(item, category)),
   }));
-  const selectedItems = categoryResults.find(group => group.category === activeCategory)?.items ?? [];
+  const effectiveCategory = categoryResults.some(group => group.category === activeCategory) ? activeCategory : categoryResults[0]?.category ?? DEFAULT_CATEGORY;
+  const selectedItems = categoryResults.find(group => group.category === effectiveCategory)?.items ?? [];
 
   const activeItems =
     items.filter(
@@ -322,6 +323,19 @@ export default function AdminMenuManager() {
         item.archived ===
         true
     );
+
+  async function bulkAvailability(available:boolean, category?:string) {
+    if (!window.confirm(`Make ${category ? operationsCategoryLabel(category,config) : "all active foods"} ${available ? "available" : "unavailable"}? Today's Menu selection is unchanged; unpriced/archived foods stay protected.`)) return;
+    setBulkBusy(true); setError("");setBulkMessage("");
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const response = await fetch("/api/admin/menu/availability",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({available,category})});
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error ?? "Bulk update failed.");
+      setBulkMessage(`Updated ${data.updated} saved food(s). Today’s Menu selection was preserved.`);
+    } catch (error) {setError(error instanceof Error ? error.message : "Bulk update failed.");}
+    finally {setBulkBusy(false);}
+  }
 
   async function toggleField(
     item: AdminFoodItem,
@@ -505,8 +519,17 @@ export default function AdminMenuManager() {
 
       <section className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 lg:px-12">
 
-        <ApplyMenuCategories disabled={syncingMenu || Boolean(syncError)} />
-        <ApplyMenuUpdates disabled={syncingMenu || Boolean(syncError)} />
+        <div className="mb-5 flex flex-wrap items-center gap-2 rounded-2xl border border-[#321B29]/10 bg-white p-3">
+          <Link href="/admin/categories" className="rounded-xl border px-4 py-2.5 text-sm font-bold">Manage categories</Link>
+          <Link href="/admin/addons" className="rounded-xl border px-4 py-2.5 text-sm font-bold">Manage add-ons</Link>
+          <button disabled={bulkBusy || syncingMenu || !!syncError} onClick={()=>void bulkAvailability(true)} className="rounded-xl bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">Make all available</button>
+          <button disabled={bulkBusy || syncingMenu || !!syncError} onClick={()=>void bulkAvailability(false)} className="rounded-xl bg-[#B9472E] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">Make all unavailable</button>
+          {bulkBusy && <span role="status" className="text-xs font-bold">Updating…</span>}{bulkMessage && <p role="status" className="w-full text-xs font-bold text-green-700">{bulkMessage}</p>}
+          <details className="w-full text-sm"><summary className="cursor-pointer text-[#321B29]/70">Legacy catalogue maintenance</summary>
+            <ApplyMenuCategories disabled={syncingMenu || Boolean(syncError)} />
+            <ApplyMenuUpdates disabled={syncingMenu || Boolean(syncError)} />
+          </details>
+        </div>
 
         {syncError && (
           <div className="mb-6 rounded-2xl border border-[#D89A27]/40 bg-[#D89A27]/15 px-5 py-4 text-sm font-bold leading-6 text-[#321B29]">
@@ -650,7 +673,7 @@ export default function AdminMenuManager() {
 
           <div role="group" aria-label="Menu categories" className="mt-6 flex min-w-0 flex-nowrap gap-1.5 overflow-x-auto px-1 py-1">
             {categoryResults.map(({ category, label, items: groupItems }) => {
-              const active = activeCategory === category;
+              const active = effectiveCategory === category;
               return (
                 <button
                   key={category}
@@ -670,11 +693,15 @@ export default function AdminMenuManager() {
             })}
           </div>
 
+          {!showArchived && <div className="mt-3 flex flex-wrap gap-2 text-xs">
+            <button disabled={bulkBusy || syncingMenu || !!syncError} onClick={()=>void bulkAvailability(true,effectiveCategory)} className="rounded-lg border border-green-700/30 px-3 py-2 font-bold text-green-700 disabled:opacity-50">Make category available</button>
+            <button disabled={bulkBusy || syncingMenu || !!syncError} onClick={()=>void bulkAvailability(false,effectiveCategory)} className="rounded-lg border border-[#B9472E]/30 px-3 py-2 font-bold text-[#B9472E] disabled:opacity-50">Make category unavailable</button>
+          </div>}
           <div className="mt-6 space-y-3">
             {selectedItems.length === 0 ? (
               <div className="rounded-2xl bg-[#FFF8EC] px-5 py-10 text-center">
                 <p className="font-[var(--font-cormorant)] text-2xl font-bold text-[#321B29]">
-                  No {showArchived ? "archived " : ""}food found in {menuCategoryLabel(activeCategory)}
+                  No {showArchived ? "archived " : ""}food found in {operationsCategoryLabel(effectiveCategory,config)}
                 </p>
                 {search.trim() && (
                   <p className="mt-2 text-sm text-[#321B29]/65">
@@ -734,7 +761,7 @@ export default function AdminMenuManager() {
                           </div>
 
                           <p className="mt-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#321B29]/45">
-                            {menuCategoryLabel(item.category)}
+                            {operationsCategoryLabel(item.category,config)}
                             {item.isVegan && item.category !== "VEGAN OPTIONS" && " · Vegan"}
                           </p>
 
@@ -869,7 +896,7 @@ export default function AdminMenuManager() {
             )}
             {!showArchived && !search.trim() && (
               <p className="pt-2 text-sm text-[#321B29]/65">
-                <strong>Swallow / Fufu:</strong> Manage Eba, Semo, Pounded Yam, Amala, Plantain Fufu and Cassava Fufu in each food’s add-ons.
+                <strong>Swallow / Fufu:</strong> Manage portions and prices centrally in Add-on Management.
               </p>
             )}
 

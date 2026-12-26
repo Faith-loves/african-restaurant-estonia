@@ -16,6 +16,7 @@ function load(file, deps = {}) {
 const categories = load('src/data/menuCategories.ts');
 const oldAddOns = load('src/data/menuAddOns.ts', { '@/data/menuCategories': categories });
 const groups = load('src/data/menuAddOnGroups.ts', { '@/data/menuCategories': categories, '@/data/menuAddOns': oldAddOns });
+const ops = load("src/data/menuOperations.ts",{"@/data/menuCategories":categories,"@/data/menuAddOnGroups":groups});
 const cartAddOns = load('src/lib/cartAddOns.ts');
 const catalogue = load('src/data/menuData.ts', { '@/data/menuCategories': categories, '@/data/menuAddOns': oldAddOns }).menuItems;
 const labels = food => groups.getMenuAddOnGroups(food).map(group => group.label);
@@ -87,6 +88,8 @@ const { default: Modal } = load('src/components/menu/FoodDetailsModal.tsx', {
   },
   'lucide-react': {},
   './MenuItemImage': { default: 'MenuItemImage' },
+  '@/data/menuOperations':ops,
+  '@/context/MenuOperationsContext':{useMenuOperations:()=>({config:ops.defaultMenuOperations,ready:true})},
   '@/context/CartContext': { useCart: () => ({ addItems: value => { saved = value; }, updateItems: (id, value) => { saved = value; }, openCart: () => {} }) },
   '@/data/menuAddOnGroups': groups,
   '@/lib/cartAddOns': cartAddOns,

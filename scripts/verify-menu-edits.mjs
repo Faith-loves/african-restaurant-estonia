@@ -16,6 +16,9 @@ const menuCategories = load("src/data/menuCategories.ts", {});
 const menuAddOns = load("src/data/menuAddOns.ts", { "@/data/menuCategories": menuCategories });
 const menuAddOnGroups = load("src/data/menuAddOnGroups.ts", { "@/data/menuCategories": menuCategories, "@/data/menuAddOns": menuAddOns });
 
+const ops=load('src/data/menuOperations.ts',{'@/data/menuCategories':menuCategories,'@/data/menuAddOnGroups':menuAddOnGroups});
+const settings={...ops.defaultMenuOperations,addOns:[{group:"Cutlery",name:"Cutlery",price:0.75,available:true}]};
+const settingsDeps={'next/link':{default:'Link'},'@/data/menuOperations':ops,'@/context/MenuOperationsContext':{useMenuOperations:()=>({config:settings,ready:true})}};
 async function checkSave({ image = false, fail = false } = {}) {
   let index = 0;
   let saved = false;
@@ -26,6 +29,7 @@ async function checkSave({ image = false, fail = false } = {}) {
   const item = { id: 'test-meal', name: 'Meal', image: '/original.jpg', imagePublicId: 'old-image', category: 'MAIN DISH', sizes: [{ label: 'Regular', price: 12 }] };
   const jsx = (type, props) => ({ type, props });
   const { default: Form } = load('src/components/admin/AdminFoodForm.tsx', {
+    ...settingsDeps,
     'react': { useState: value => { const position = index++; return [position === 6 && image ? new File(['photo'], 'food.jpg', { type: 'image/jpeg' }) : value, () => {}]; }, useMemo: fn => fn(), useEffect: () => {} },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'next/image': {},
@@ -64,6 +68,7 @@ await checkSave({ image: true, fail: true });
   let savedPayload;
   const jsx = (type, props, key) => ({type, props, key});
   const { default: Form } = load('src/components/admin/AdminFoodForm.tsx', {
+    ...settingsDeps,
     react: { useState: value => {
       const i = index++;
       if (!(i in state)) state[i] = value;
@@ -88,23 +93,14 @@ await checkSave({ image: true, fail: true });
   const selectGroup = label => tree.find(node => node.type === 'button' && node.key === label).props.onClick();
   selectGroup('Cutlery');
   tree = render();
-  const cutlery = tree.find(node => node.props?.['aria-label'] === 'Cutlery price');
-  assert.equal(cutlery.props.value, 0.4);
-  cutlery.props.onChange({ target: { value: '0.75' } });
-  tree = render();
-  assert.equal(tree.find(node => node.props?.['aria-label'] === 'Cutlery price').props.value, '0.75');
-  selectGroup('Extra Protein');
-  tree = render();
-  assert.ok(!tree.some(node => node.props?.['aria-label'] === 'Cutlery price'));
-  assert.ok(tree.some(node => node.props?.['aria-label'] === 'Goat Meat price'));
-  selectGroup('Cutlery');
-  tree = render();
-  assert.equal(tree.find(node => node.props?.['aria-label'] === 'Cutlery price').props.value, '0.75');
+  assert.ok(!tree.some(node => node.type === 'input' && node.props['aria-label'] === 'Cutlery price'));
+  assert.ok(tree.some(node => node.type === 'Link' && node.props.href === '/admin/addons'));
+  const section=tree.find(node=>node.props?.['aria-label']==='Cutlery prices');
+  assert.ok(JSON.stringify(section).includes('0.75'));
   await tree.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
-  assert.deepEqual(savedPayload.addOns.find(addOn => addOn.name === 'Cutlery'), { name: 'Cutlery', price: 0.75 });
-  assert.deepEqual(savedPayload.addOns.find(addOn => addOn.name === 'Goat Meat'), { name: 'Goat Meat' });
+  assert.deepEqual(savedPayload.addOns, [], 'Do not stamp global prices into individual foods');
 }
-console.log('PASS: grouped admin add-on prices save, including pending extras without blocking food edits.');
+console.log('PASS: global add-on prices appear read-only in individual food editor without overwriting per-dish legacy records.');
 
 const input = new File([new Uint8Array(500000)], 'food.jpg', { type: 'image/jpeg' });
 let closed = 0;

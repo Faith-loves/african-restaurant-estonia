@@ -16,10 +16,12 @@ import {
 import { MenuItem } from "@/types/menu";
 import { CartItem } from "@/types/cart";
 import { useCart } from "@/context/CartContext";
-import { canonicalAddOnName, getMenuAddOnGroups } from "@/data/menuAddOnGroups";
+import { canonicalAddOnName } from "@/data/menuAddOnGroups";
 import { addOnCost, addOnQuantity, MAX_ADD_ON_QUANTITY } from "@/lib/cartAddOns";
 import { menuItemToAnalyticsItem, trackEcommerceEvent } from "@/lib/analytics/ga4";
 import MenuItemImage from "./MenuItemImage";
+import { useMenuOperations } from "@/context/MenuOperationsContext";
+import { effectiveAddOnGroups } from "@/data/menuOperations";
 import { useAnalyticsConsent } from "@/context/AnalyticsConsentContext";
 
 type FoodDetailsModalProps = {
@@ -84,6 +86,7 @@ function FoodSelection({
     openCart,
   } = useCart();
   const { consent } = useAnalyticsConsent();
+  const { config, ready } = useMenuOperations();
 
   const validSizes = useMemo<PricedSize[]>(() => {
     const seen = new Set<string>();
@@ -95,7 +98,7 @@ function FoodSelection({
       return hasValidSizePrice(size);
     }).filter(hasValidSizePrice);
   }, [item]);
-  const addOnGroups = useMemo(() => item ? getMenuAddOnGroups(item) : [], [item]);
+  const addOnGroups = useMemo(() => item ? effectiveAddOnGroups(item,config) : [], [item,config]);
   const validAddOns = useMemo(() => addOnGroups.flatMap(group => group.items).filter(hasValidAddOnPrice), [addOnGroups]);
 
   const [sizeQuantities, setSizeQuantities] = useState<Record<string, number>>(() => {
@@ -137,7 +140,7 @@ function FoodSelection({
 
   if (!item) return null;
   const currentItem = item;
-  const available = currentItem.available && currentItem.isTodayMenu === true &&
+  const available = ready && currentItem.available && currentItem.isTodayMenu === true &&
     currentItem.pricePending !== true && currentItem.archived !== true;
   const canOrder = available && portionCount > 0 && total > 0;
 
@@ -218,6 +221,7 @@ function FoodSelection({
 
         <div className="px-5 py-6 sm:px-6">
 
+          {!ready && <p role="alert" className="mb-3 text-sm font-bold text-[#B9472E]">Checking current menu prices and availability…</p>}
           {/* DESCRIPTION */}
           <p className="text-sm font-semibold leading-6 text-[#151313]/65">
             {currentItem.description}
