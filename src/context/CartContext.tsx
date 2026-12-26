@@ -22,12 +22,9 @@ type CartContextType = {
 
   isCartOpen: boolean;
 
-  addItem: (item: NewCartItem) => void;
+  addItems: (items: NewCartItem[]) => void;
 
-  updateItem: (
-    existingId: string,
-    item: NewCartItem
-  ) => void;
+  updateItems: (existingId: string, items: NewCartItem[]) => void;
 
   removeItem: (id: string) => void;
 
@@ -145,6 +142,34 @@ function createCartId(
       /-+/g,
       "-"
     );
+}
+
+// Add all chosen sizes together. Preserve quantities even if an existing line
+// has reached the server's maximum of 99 units per line.
+function mergeCartItems(currentItems: CartItem[], newItems: NewCartItem[]): CartItem[] {
+  const result = [...currentItems];
+  for (const item of newItems) {
+    const baseId = createCartId(item);
+    let remaining = item.quantity;
+    for (let index = 0; index < result.length && remaining > 0; index++) {
+      const existing = result[index];
+      const equalExtras = existing.addOns.length === item.addOns.length &&
+        item.addOns.every(extra => existing.addOns.some(saved =>
+          saved.name === extra.name && saved.price === extra.price && addOnQuantity(saved) === addOnQuantity(extra)));
+      if (existing.menuItemId !== item.menuItemId || existing.size.label !== item.size.label ||
+          existing.size.price !== item.size.price || !equalExtras) continue;
+      const added = Math.min(remaining, Math.max(0, MAX_QUANTITY - existing.quantity));
+      if (added > 0) result[index] = { ...existing, quantity: existing.quantity + added };
+      remaining -= added;
+    }
+    if (remaining > 0) {
+      let id = baseId;
+      let suffix = 2;
+      while (result.some(existing => existing.id === id)) id = `${baseId}-${suffix++}`;
+      result.push({ ...item, id, quantity: remaining });
+    }
+  }
+  return result;
 }
 
 function restoreStoredItem(
@@ -297,144 +322,17 @@ export function CartProvider({
     loaded,
   ]);
 
-  function addItem(
-    item: NewCartItem
-  ) {
-    const prepared =
-      prepareCartItem(
-        item
-      );
-
-    if (!prepared) {
-      return;
-    }
-
-    trackEcommerceEvent("add_to_cart", [cartItemToAnalyticsItem(prepared)]);
-
-    const id =
-      createCartId(
-        prepared
-      );
-
-    setItems(
-      (
-        currentItems
-      ) => {
-        const existingItem =
-          currentItems.find(
-            (
-              cartItem
-            ) =>
-              cartItem.id ===
-              id
-          );
-
-        if (
-          existingItem
-        ) {
-          return currentItems.map(
-            (
-              cartItem
-            ) =>
-              cartItem.id ===
-              id
-                ? {
-                    ...cartItem,
-
-                    quantity:
-                      normaliseQuantity(
-                        cartItem.quantity +
-                          prepared.quantity
-                      ),
-                  }
-                : cartItem
-          );
-        }
-
-        return [
-          ...currentItems,
-
-          {
-            ...prepared,
-            id,
-          },
-        ];
-      }
-    );
+  function addItems(newItems: NewCartItem[]) {
+    const prepared = newItems.map(prepareCartItem).filter((item): item is NewCartItem => item !== null);
+    if (prepared.length === 0) return;
+    trackEcommerceEvent("add_to_cart", prepared.map(cartItemToAnalyticsItem));
+    setItems(currentItems => mergeCartItems(currentItems, prepared));
   }
 
-  function updateItem(
-    existingId: string,
-    item: NewCartItem
-  ) {
-    const prepared =
-      prepareCartItem(
-        item
-      );
-
-    if (!prepared) {
-      return;
-    }
-
-    const newId =
-      createCartId(
-        prepared
-      );
-
-    setItems(
-      (
-        currentItems
-      ) => {
-        const remainingItems =
-          currentItems.filter(
-            (
-              cartItem
-            ) =>
-              cartItem.id !==
-              existingId
-          );
-
-        const duplicate =
-          remainingItems.find(
-            (
-              cartItem
-            ) =>
-              cartItem.id ===
-              newId
-          );
-
-        if (
-          duplicate
-        ) {
-          return remainingItems.map(
-            (
-              cartItem
-            ) =>
-              cartItem.id ===
-              newId
-                ? {
-                    ...cartItem,
-
-                    quantity:
-                      normaliseQuantity(
-                        cartItem.quantity +
-                          prepared.quantity
-                      ),
-                  }
-                : cartItem
-          );
-        }
-
-        return [
-          ...remainingItems,
-
-          {
-            ...prepared,
-            id: newId,
-          },
-        ];
-      }
-    );
+  function updateItems(existingId: string, newItems: NewCartItem[]) {
+    const prepared = newItems.map(prepareCartItem).filter((item): item is NewCartItem => item !== null);
+    if (prepared.length === 0 || prepared.length !== newItems.length) return;
+    setItems(currentItems => mergeCartItems(currentItems.filter(item => item.id !== existingId), prepared));
   }
 
   function removeItem(
@@ -602,8 +500,8 @@ export function CartProvider({
 
         isCartOpen,
 
-        addItem,
-        updateItem,
+        addItems,
+        updateItems,
         removeItem,
         increaseQuantity,
         decreaseQuantity,
