@@ -69,6 +69,11 @@ export function canonicalAddOnName(name: string) {
   return knownOptions.find(option => key(option.name) === normalized ||
     ("aliases" in option && option.aliases?.some(alias => key(alias) === normalized)))?.name ?? name;
 }
+// Recognise old separately named portion records without changing stored keys or prices.
+export function splitAddOnPortion(name:string){
+  const match=name.trim().match(/^(.+?)\s*(?:\(\s*|[—–-]\s*|\s+)(small|medium|large|regular|family|\d+\s*(?:pcs?|pieces?))\s*\)?$/i);
+  return match?{base:canonicalAddOnName(match[1].trim()),label:match[2].trim()}:null;
+}
 const legacyDrinkNames = new Set(["ginger drink", "zobo", "coca-cola can", "coca-cola 0.30 l", "coca-cola zero 0.30 l", "fanta 0.30 l", "sprite 0.30 l", "water 0.50 l", "malt"]);
 const sideNames = new Set(["jollof rice", "fried rice", "agege bread", "boiled potatoes", "boiled yam", "fried plantain", "fried plantains", "plantain", "ripe plantain", "unripe plantain", "vegetable salad", "potatoes", "yam", "ewa agoyin beans", "fritata"]);
 export function isSoup(food: Food) {
@@ -115,12 +120,20 @@ export function getMenuAddOnGroups(food: Food): AddOnGroup[] {
         const name = canonicalAddOnName(addOn.name);
         return [key(name), { ...addOn, name }];
       })).values()];
+    const remaining=extras.filter(addOn=>{
+      const portion=splitAddOnPortion(addOn.name);
+      if(!portion)return true;
+      const target=groups.find(group=>group.items.some(item=>key(item.name)===key(portion.base)));
+      if(target){target.items.push(addOn);return false;}
+      // Do not leak a known restricted extra into Other Extras.
+      return !knownOptions.some(item=>key(item.name)===key(portion.base));
+    });
     const isSide = (addOn: MenuAddOn) => sideNames.has(key(addOn.name)) || knownSideNames.has(key(addOn.name));
     const isSauce = (addOn: MenuAddOn) => /\b(sauce|stew)\b/i.test(addOn.name);
-    groups.find(group => group.label === "Sides")?.items.push(...extras.filter(isSide));
+    groups.find(group => group.label === "Sides")?.items.push(...remaining.filter(isSide));
     if (!proteinDish) {
-      groups.find(group => group.label === "Sauce")?.items.push(...extras.filter(addOn => !isSide(addOn) && isSauce(addOn)));
-      addGroup("Other Extras", extras.filter(addOn => !isSide(addOn) && !isSauce(addOn)));
+      groups.find(group => group.label === "Sauce")?.items.push(...remaining.filter(addOn => !isSide(addOn) && isSauce(addOn)));
+      addGroup("Other Extras", remaining.filter(addOn => !isSide(addOn) && !isSauce(addOn)));
     }
   }
   return groups;

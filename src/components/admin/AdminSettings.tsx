@@ -7,6 +7,7 @@ import type {
 import {
   FormEvent,
   useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -43,6 +44,7 @@ import {
   auth,
   db,
 } from "@/lib/firebase/client";
+import AdminOpeningHours from "./AdminOpeningHours";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 
 type RestaurantSettings = {
@@ -88,6 +90,7 @@ export default function AdminSettings() {
 
   const { loading: adminLoading } = useAdminAuth();
   const authorized = !adminLoading;
+  const lastRestaurantSnapshot=useRef<string|null>(null);
 
   const [
     loading,
@@ -158,6 +161,9 @@ export default function AdminSettings() {
           ) {
             const data =
               snapshot.data();
+            const fingerprint=JSON.stringify(["restaurantName","tagline","secondaryPhrase","description","publicEmail","phone","instagram","address"].map(key=>data[key]??null));
+            if(lastRestaurantSnapshot.current===fingerprint){setLoading(false);return;}
+            lastRestaurantSnapshot.current=fingerprint;
 
             setSettings({
               restaurantName:
@@ -681,6 +687,7 @@ export default function AdminSettings() {
 
         </form>
 
+        <AdminOpeningHours />
         <form
           onSubmit={handlePasswordChange}
           className="mt-7 rounded-[24px] border border-[#321B29]/10 bg-white p-5 shadow-[0_8px_30px_rgba(50,27,41,0.05)] sm:p-7"

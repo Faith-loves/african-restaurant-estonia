@@ -39,7 +39,7 @@ import {
 } from "@/data/menuData";
 import { projectMenuClassification, matchesMenuCategory } from "@/data/menuCategories";
 import { useMenuOperations } from "@/context/MenuOperationsContext";
-import { categoryPairs, operationsCategoryLabel } from "@/data/menuOperations";
+import { categoryPairs, orderedFoods, operationsCategoryLabel } from "@/data/menuOperations";
 import MenuItemImage from "@/components/menu/MenuItemImage";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 
@@ -335,7 +335,7 @@ export default function AdminTodayMenu() {
           .trim()
           .toLowerCase();
 
-      return items.filter(item=>matchesMenuCategory(item,effectiveCategory)).filter(
+      return orderedFoods(items,effectiveCategory,config).filter(item=>matchesMenuCategory(item,effectiveCategory)).filter(
         (item) =>
           !term || item.name
             .toLowerCase()

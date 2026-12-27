@@ -4,6 +4,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 
+import { defaultOpeningHours, readOpeningHours, type OpeningHours } from "@/data/openingHours";
 import { db } from "@/lib/firebase/client";
 
 export type PublicSettings = {
@@ -14,6 +15,7 @@ export type PublicSettings = {
   phone: string;
   instagram: string;
   address: string;
+  openingHours: OpeningHours;
 };
 
 export const defaultPublicSettings: PublicSettings = {
@@ -24,6 +26,7 @@ export const defaultPublicSettings: PublicSettings = {
   phone: "53078208",
   instagram: "@AFRICANRESTAURANTESTONIA",
   address: "NELGI 30, 11213, TALLINN",
+  openingHours: defaultOpeningHours,
 };
 
 const PublicSettingsContext = createContext<PublicSettings>(defaultPublicSettings);
@@ -45,6 +48,7 @@ export function PublicSettingsProvider({ children }: { children: React.ReactNode
         publicEmail: typeof data.publicEmail === "string" ? data.publicEmail : defaultPublicSettings.publicEmail,
         phone: typeof data.phone === "string" ? data.phone : defaultPublicSettings.phone,
         instagram: typeof data.instagram === "string" ? data.instagram : defaultPublicSettings.instagram,
+        openingHours: readOpeningHours(data.openingHours),
         address: typeof data.address === "string" ? data.address : defaultPublicSettings.address,
       });
     }, (error) => console.error("Public settings error:", error));

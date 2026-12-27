@@ -35,7 +35,7 @@ import {
 
 import { db, auth } from "@/lib/firebase/client";
 import { useMenuOperations } from "@/context/MenuOperationsContext";
-import { categoryPairs, operationsCategoryLabel } from "@/data/menuOperations";
+import { categoryPairs, operationsCategoryLabel, orderedFoods } from "@/data/menuOperations";
 import Link from "next/link";
 
 import {
@@ -48,8 +48,7 @@ import { matchesMenuCategory, projectMenuClassification } from "@/data/menuCateg
 import AdminFoodForm, {
   AdminFoodItem,
 } from "@/components/admin/AdminFoodForm";
-import ApplyMenuCategories from "@/components/admin/ApplyMenuCategories";
-import ApplyMenuUpdates from "@/components/admin/ApplyMenuUpdates";
+import { useDragOrder } from "./DragHandle";
 import MenuItemImage from "@/components/menu/MenuItemImage";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 
@@ -112,7 +111,7 @@ export default function AdminMenuManager() {
     useRouter();
 
   const { loading: adminLoading } = useAdminAuth();
-  const {config} = useMenuOperations();
+  const {config,save,ready} = useMenuOperations();
   const [bulkBusy,setBulkBusy] = useState(false);
   const [bulkMessage,setBulkMessage] = useState("");
   const checkingAdmin = adminLoading;
@@ -209,7 +208,9 @@ export default function AdminMenuManager() {
           db,
           "menuItems"
         ),
+        {includeMetadataChanges:true},
         (snapshot) => {
+          if(snapshot.metadata.fromCache)return;
           if (!active) {
             return;
           }
@@ -308,7 +309,13 @@ export default function AdminMenuManager() {
     items: visibleItems.filter(item => matchesMenuCategory(item, category)),
   }));
   const effectiveCategory = categoryResults.some(group => group.category === activeCategory) ? activeCategory : categoryResults[0]?.category ?? DEFAULT_CATEGORY;
-  const selectedItems = categoryResults.find(group => group.category === effectiveCategory)?.items ?? [];
+  const selectedItems = orderedFoods(categoryResults.find(group => group.category === effectiveCategory)?.items ?? [],effectiveCategory,config);
+  const drag=useDragOrder(selectedItems.map(item=>item.id),async ids=>{
+    setBulkBusy(true);setError("");setBulkMessage("");
+    try{await save({...config,foodOrder:{...config.foodOrder,[effectiveCategory]:ids}});setBulkMessage("Food arrangement saved.");}
+    catch(error){setError(error instanceof Error?error.message:"Could not save arrangement.");}
+    finally{setBulkBusy(false);}
+  },!ready||bulkBusy||syncingMenu||!!syncError||showArchived||!!search.trim());
 
   const activeItems =
     items.filter(
@@ -332,7 +339,7 @@ export default function AdminMenuManager() {
       const response = await fetch("/api/admin/menu/availability",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({available,category})});
       const data = await response.json();
       if (!response.ok) throw Error(data.error ?? "Bulk update failed.");
-      setBulkMessage(`Updated ${data.updated} saved food(s). Today’s Menu selection was preserved.`);
+      setBulkMessage(`Updated ${data.updated} food(s). ${data.skipped??0} without a valid price remain unavailable. Today’s Menu selection was preserved.`);
     } catch (error) {setError(error instanceof Error ? error.message : "Bulk update failed.");}
     finally {setBulkBusy(false);}
   }
@@ -520,15 +527,15 @@ export default function AdminMenuManager() {
       <section className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 lg:px-12">
 
         <div className="mb-5 flex flex-wrap items-center gap-2 rounded-2xl border border-[#321B29]/10 bg-white p-3">
-          <Link href="/admin/categories" className="rounded-xl border px-4 py-2.5 text-sm font-bold">Manage categories</Link>
-          <Link href="/admin/addons" className="rounded-xl border px-4 py-2.5 text-sm font-bold">Manage add-ons</Link>
+          <Link href="/admin/categories" className="rounded-xl border px-4 py-2.5 text-sm font-bold">Categories</Link>
+          <Link href="/admin/addons" className="rounded-xl border px-4 py-2.5 text-sm font-bold">Add-on Management</Link>
           <button disabled={bulkBusy || syncingMenu || !!syncError} onClick={()=>void bulkAvailability(true)} className="rounded-xl bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">Make all available</button>
           <button disabled={bulkBusy || syncingMenu || !!syncError} onClick={()=>void bulkAvailability(false)} className="rounded-xl bg-[#B9472E] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">Make all unavailable</button>
           {bulkBusy && <span role="status" className="text-xs font-bold">Updating…</span>}{bulkMessage && <p role="status" className="w-full text-xs font-bold text-green-700">{bulkMessage}</p>}
-          <details className="w-full text-sm"><summary className="cursor-pointer text-[#321B29]/70">Legacy catalogue maintenance</summary>
-            <ApplyMenuCategories disabled={syncingMenu || Boolean(syncError)} />
-            <ApplyMenuUpdates disabled={syncingMenu || Boolean(syncError)} />
-          </details>
+          {!showArchived&&<div className="flex w-full flex-wrap items-center gap-2 border-t pt-2 text-xs"><span className="font-bold">{operationsCategoryLabel(effectiveCategory,config)}</span>
+            <button disabled={bulkBusy || syncingMenu || !!syncError} onClick={()=>void bulkAvailability(true,effectiveCategory)} className="rounded-lg border border-green-700/30 px-3 py-2 font-bold text-green-700 disabled:opacity-50">Make category available</button>
+            <button disabled={bulkBusy || syncingMenu || !!syncError} onClick={()=>void bulkAvailability(false,effectiveCategory)} className="rounded-lg border border-[#B9472E]/30 px-3 py-2 font-bold text-[#B9472E] disabled:opacity-50">Make category unavailable</button>
+          </div>}
         </div>
 
         {syncError && (
@@ -693,10 +700,7 @@ export default function AdminMenuManager() {
             })}
           </div>
 
-          {!showArchived && <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            <button disabled={bulkBusy || syncingMenu || !!syncError} onClick={()=>void bulkAvailability(true,effectiveCategory)} className="rounded-lg border border-green-700/30 px-3 py-2 font-bold text-green-700 disabled:opacity-50">Make category available</button>
-            <button disabled={bulkBusy || syncingMenu || !!syncError} onClick={()=>void bulkAvailability(false,effectiveCategory)} className="rounded-lg border border-[#B9472E]/30 px-3 py-2 font-bold text-[#B9472E] disabled:opacity-50">Make category unavailable</button>
-          </div>}
+
           <div className="mt-6 space-y-3">
             {selectedItems.length === 0 ? (
               <div className="rounded-2xl bg-[#FFF8EC] px-5 py-10 text-center">
@@ -715,7 +719,8 @@ export default function AdminMenuManager() {
                     key={
                       item.id
                     }
-                    className={`rounded-2xl border border-[#321B29]/10 bg-[#FFF8EC] p-4 ${
+                    data-sort-id={item.id}
+                    className={`rounded-2xl border border-[#321B29]/10 bg-[#FFF8EC] p-4 ${drag.rowProps(item.id).className} ${
                       item.archived
                         ? "opacity-65"
                         : ""
@@ -724,7 +729,7 @@ export default function AdminMenuManager() {
 
                     <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
 
-                      <div className="flex min-w-0 gap-4">
+                      <div className="flex min-w-0 items-start gap-3">{!showArchived&&drag.handle(item.id,item.name)}
 
                         <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white">
 

@@ -21,3 +21,15 @@
 ## Deployment
 
 The server API uses the existing Firebase Admin environment variables. Deploy the application with the existing project configuration. The updated Firestore rules explicitly disallow direct browser access to the menu operations settings document; publish those rules as a separate Firebase rules deployment. All new sensitive mutations use permission-checked server endpoints; no new client write permissions are needed.
+
+### Admin/customer synchronization and opening hours (December 2026)
+
+- The live catalogue is derived from saved menu records plus versioned global overrides. No migration, imports, pricing resets or food-record rewrites are required on deployment.
+- A name-only or availability-only change preserves per-food prices (including differing legacy prices). Newly discovered extras without a single confirmed price remain pending until the administrator sets a global price.
+- Existing separately named portions remain independent. Matching saved product sizes and new administrator-defined sizes are available with independent prices and quantities. Drink volume rows can be toggled together or separately.
+- The same catalogue resolver runs in customer menu, Today's Menu ordering, cart editing and server checkout. A stale cart cannot order deleted/disabled extras or silently confirm a changed price.
+- Food and add-on ordering is stored in the versioned settings document, not individual menu records. Drag handles support mouse, touch and keyboard. Reordering while search is active is disabled to avoid unintentionally changing hidden rows.
+- Opening hours are saved as a separate nested property of the existing public settings document, preserving contact info and other settings. Default is 09:00–23:00, Monday through Sunday, in Europe/Tallinn. Holiday dates and breaks have selectable display locations. These are display notices, not automatic order cutoff rules.
+- Bulk availability enables all saved, non-archived foods with at least one positive portion price. Other portions remain unorderable until priced; unpriced foods are explicitly reported and protected. Today's Menu selection is unchanged.
+- Cancelled/declined unpaid orders show Cancelled / No Payment. Recorded payments and refunds are not erased when an order is cancelled.
+- Run `node scripts/verify-admin-sync.mjs` together with the existing verification scripts. The new suite covers global extras, aliases, independent variants, order, opening hours and pointer gestures.

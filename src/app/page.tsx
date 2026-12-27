@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { menuItems } from "@/data/menuData";
 
+import { OpeningHours } from "@/components/layout/OpeningHours";
 import SiteHeader from "@/components/layout/SiteHeader";
 
 import Hero from "@/components/home/Hero";
@@ -66,6 +67,7 @@ export default function Home() {
       <SiteHeader />
 
       <main>
+        <OpeningHours location="home" />
         <Hero />
         <QuickOrderButtons />
         <MenuHighlights comboPreviewImage={comboPreviewImage} />

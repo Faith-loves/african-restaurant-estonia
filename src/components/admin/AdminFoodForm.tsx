@@ -380,22 +380,7 @@ export default function AdminFoodForm({
         return true;
       }
 
-      return sizes.some(
-        (size) => {
-          const value =
-            Number(
-              size.price
-            );
-
-          return (
-            !size.price.trim() ||
-            !Number.isFinite(
-              value
-            ) ||
-            value <= 0
-          );
-        }
-      );
+      return !sizes.some(size=>size.price.trim()!==""&&Number.isFinite(Number(size.price))&&Number(size.price)>0);
     }, [sizes]);
 
   const displayedImage =
@@ -616,13 +601,8 @@ export default function AdminFoodForm({
     }
     const cleanAddOns = item?.addOns ?? [];
 
-    const pending =
-      cleanSizes.some(
-        (size) =>
-          typeof size.price !==
-            "number" ||
-          size.price <= 0
-      );
+    const pending = !cleanSizes.some(size=>typeof size.price==="number"&&size.price>0);
+
 
     setSaving(true);
 
@@ -1149,7 +1129,7 @@ export default function AdminFoodForm({
 
             {hasPendingPrice && (
               <div className="mt-4 rounded-xl bg-[#D89A27]/10 px-4 py-3 text-xs font-bold leading-5 text-[#321B29]">
-                Price is still pending. You can still select this as Today&apos;s Menu or mark it Available, but customers cannot order it immediately until the missing price is entered.
+                Price is still pending. You can still select this as Today&apos;s Menu or mark it Available, but customers cannot order it immediately until at least one valid portion price is entered.
               </div>
             )}
 

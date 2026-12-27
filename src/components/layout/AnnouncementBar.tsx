@@ -1,4 +1,5 @@
-﻿import {
+import { OpeningHours } from "./OpeningHours";
+import {
   Bike,
   ShoppingBag,
   ChefHat,
@@ -7,12 +8,15 @@
 
 export default function AnnouncementBar() {
   return (
+    <>
+    <OpeningHours location="announcement" />
     <div className="overflow-hidden bg-[#321B29] text-[#FFF8EC]">
       <div className="announcement-track flex w-max items-center py-2 text-xs font-semibold uppercase tracking-[0.14em] sm:text-sm">
         <AnnouncementItems />
         <AnnouncementItems />
       </div>
     </div>
+    </>
   );
 }
 

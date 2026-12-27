@@ -110,8 +110,10 @@ function FoodSelection({
   });
   const [selectedAddOns, setSelectedAddOns] = useState<Record<string, number>>(() =>
     Object.fromEntries((editingItem?.addOns ?? [])
-      .filter(addOn => validAddOns.some(option => option.name === canonicalAddOnName(addOn.name)))
-      .map(addOn => [canonicalAddOnName(addOn.name), Math.min(MAX_ADD_ON_QUANTITY, Math.max(1, addOnQuantity(addOn)))]))
+       .flatMap(addOn => {
+        const match=validAddOns.find(option=>option.name.toLowerCase()===addOn.name.toLowerCase())??validAddOns.find(option=>option.name===canonicalAddOnName(addOn.name));
+        return match?[[match.name,Math.min(MAX_ADD_ON_QUANTITY,Math.max(1,addOnQuantity(addOn)))]]:[];
+      }))
   );
   const [activeAddOnGroup, setActiveAddOnGroup] = useState<string | null>(null);
 

@@ -45,7 +45,7 @@ import type {
 
 import dynamic from "next/dynamic";
 import { useMenuOperations } from "@/context/MenuOperationsContext";
-import { categoryPairs } from "@/data/menuOperations";
+import { categoryPairs, orderedFoods } from "@/data/menuOperations";
 
 const FoodDetailsModal = dynamic(() => import("./FoodDetailsModal"));
 import MenuItemImage from "./MenuItemImage";
@@ -455,6 +455,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
           setMenuItems(
             items
           );
+          void refreshOperations();
 
           setLoadError("");
 
@@ -483,7 +484,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
       window.clearTimeout(timeout);
       unsubscribe();
     };
-  }, []);
+  }, [refreshOperations]);
 
   const specialFilterDetails =
     useMemo(() => {
@@ -496,7 +497,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
               "Today's Menu",
 
             description:
-              "Meals selected by the restaurant for today's service. Only dishes that are available and fully priced can be ordered immediately.",
+              "Meals selected by the restaurant for today's service. Only available dishes with a priced portion can be ordered immediately.",
           };
 
         case "chef":
@@ -544,7 +545,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
           .trim()
           .toLowerCase();
 
-      return menuItems.filter(
+      return orderedFoods(menuItems,effectiveCategory,config).filter(
         (item) => {
           let matchesSpecialFilter =
             true;

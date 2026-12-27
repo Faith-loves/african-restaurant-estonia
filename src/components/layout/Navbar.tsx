@@ -14,6 +14,7 @@ import { useLanguage } from "@/context/LanguageContext";
 
 const navigation = [
   ["home", "/#home"],
+  ["today", "/todays-menu"],
   ["menu", "/menu"],
   ["about", "/#about"],
   ["catering", "/catering"],
@@ -37,7 +38,7 @@ export default function Navbar() {
 
   function renderNavigation() {
     return navigation.map(([key, href]) => (
-      <Link key={key} href={href} onClick={() => setMobileMenuOpen(false)} className="text-sm font-bold text-[#321B29]/75 transition hover:text-[#B9472E] focus:outline-none focus:ring-2 focus:ring-[#D89A27]">
+      <Link key={key} href={href} onClick={() => setMobileMenuOpen(false)} className="whitespace-nowrap text-sm font-bold text-[#321B29]/75 transition hover:text-[#B9472E] focus:outline-none focus:ring-2 focus:ring-[#D89A27]">
         {t(`nav.${key}` as "nav.home")}
       </Link>
     ));
@@ -53,13 +54,13 @@ export default function Navbar() {
 
   return (
     <nav className="are-navbar border-b border-[#321B29]/10 bg-white shadow-[0_2px_12px_rgba(50,27,41,0.04)]">
-      <div className="mx-auto flex h-[82px] max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-12">
+      <div className="mx-auto flex h-[82px] max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-5 xl:px-10">
         <Link href="/#home" className="relative block h-[56px] w-[120px] shrink-0" onClick={() => setMobileMenuOpen(false)}><Image src="/images/logo/are-logo.webp" alt="African Restaurant Estonia" fill loading="eager" className="object-contain object-left" sizes="120px" /></Link>
-        <div className="hidden items-center gap-7 lg:flex">{renderNavigation()}</div>
-        <div className="hidden items-center gap-3 lg:flex"><CartNavButton /><LanguageSelector />{customerActions()}<Link href="/menu" className="are-start-order rounded-lg bg-[#321B29] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#D89A27] hover:text-[#321B29] focus:outline-none focus:ring-2 focus:ring-[#D89A27]">{t("nav.startOrder")}</Link></div>
-        <div className="flex items-center gap-2 lg:hidden"><CartNavButton /><LanguageSelector /><button type="button" onClick={() => setMobileMenuOpen((current) => !current)} className="flex h-10 w-10 items-center justify-center rounded-full border border-[#321B29]/15 bg-[#FFF8EC] text-[#321B29] transition hover:border-[#D89A27] focus:outline-none focus:ring-2 focus:ring-[#D89A27]" aria-label={mobileMenuOpen ? t("nav.closeMenu") : t("nav.openMenu")}>{mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}</button></div>
+        <div className="hidden items-center gap-4 xl:gap-6 xl:flex">{renderNavigation()}</div>
+        <div className="hidden items-center gap-3 xl:flex"><CartNavButton /><LanguageSelector />{customerActions()}<Link href="/menu" className="are-start-order rounded-lg bg-[#321B29] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#D89A27] hover:text-[#321B29] focus:outline-none focus:ring-2 focus:ring-[#D89A27]">{t("nav.startOrder")}</Link></div>
+        <div className="flex items-center gap-2 xl:hidden"><CartNavButton /><LanguageSelector /><button type="button" onClick={() => setMobileMenuOpen((current) => !current)} className="flex h-10 w-10 items-center justify-center rounded-full border border-[#321B29]/15 bg-[#FFF8EC] text-[#321B29] transition hover:border-[#D89A27] focus:outline-none focus:ring-2 focus:ring-[#D89A27]" aria-label={mobileMenuOpen ? t("nav.closeMenu") : t("nav.openMenu")}>{mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}</button></div>
       </div>
-      {mobileMenuOpen && <div className="border-t border-[#321B29]/10 bg-white px-5 pb-6 pt-3 lg:hidden"><div className="flex flex-col gap-5">{renderNavigation()}</div><Link href="/menu?filter=today" onClick={() => setMobileMenuOpen(false)} className="are-start-order mt-5 flex w-full items-center justify-center rounded-xl bg-[#321B29] px-5 py-4 text-sm font-extrabold text-white transition hover:bg-[#D89A27] hover:text-[#321B29] focus:outline-none focus:ring-2 focus:ring-[#D89A27]">{t("nav.startOrder")}</Link>{customerActions(true)}</div>}
+      {mobileMenuOpen && <div className="border-t border-[#321B29]/10 bg-white px-5 pb-6 pt-3 xl:hidden"><div className="flex flex-col gap-5">{renderNavigation()}</div><Link href="/menu?filter=today" onClick={() => setMobileMenuOpen(false)} className="are-start-order mt-5 flex w-full items-center justify-center rounded-xl bg-[#321B29] px-5 py-4 text-sm font-extrabold text-white transition hover:bg-[#D89A27] hover:text-[#321B29] focus:outline-none focus:ring-2 focus:ring-[#D89A27]">{t("nav.startOrder")}</Link>{customerActions(true)}</div>}
     </nav>
   );
 }

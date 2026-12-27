@@ -21,6 +21,8 @@ export async function POST(request:Request){
         const stable=(value:unknown):string=>value===null||typeof value!=="object"?JSON.stringify(value):Array.isArray(value)?JSON.stringify(value.map(stable)):JSON.stringify(Object.entries(value).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,stable(v)]));
         if(stable(data.finance??null)!==stable(body.previous??null))throw Error("Payment details changed. Reopen the order before editing.");
       }
+      if(data.finance?.paymentStatus==="paid"&&(body.finance?.paymentStatus==="cancelled"||(["cancelled","declined"].includes(data.status)&&body.finance?.paymentStatus!=="paid")))throw Error("Keep the recorded payment and record any refund for this cancelled order.");
+      if(["cancelled","declined"].includes(data.status)&&body.finance?.paymentStatus==="pending")throw Error("Select Cancelled / No Payment or record an actual payment.");
       const finance=validateFinance(body.finance,body.collection==="orders"?data.subtotal:undefined);
       tx.set(ref.collection("financeHistory").doc(),{previous:data.finance??null,next:finance,changedBy:actor,changedAt:FieldValue.serverTimestamp()});
       tx.update(ref,{finance,...(body.collection==="orders"?{deliveryCharge:finance.deliveryCharge,total:totalAmount(finance)}:{}),updatedAt:FieldValue.serverTimestamp()});

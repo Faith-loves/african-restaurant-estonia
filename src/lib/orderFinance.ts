@@ -1,6 +1,6 @@
 export type PaymentMethod = "cash" | "transfer" | "card";
 export type Finance = {
-  paymentStatus: "pending" | "paid";
+  paymentStatus: "pending" | "paid" | "cancelled";
   method: PaymentMethod | null;
   paymentDate: string | null;
   baseAmount: number | null;
@@ -16,7 +16,13 @@ const cents=(value:number)=>Math.round(value*100);
 export const money=(value:number)=>`€${value.toFixed(2)}`;
 export const totalAmount=(finance:Finance)=>((finance.baseAmount===null?0:cents(finance.baseAmount))+cents(finance.deliveryCharge))/100;
 export const refundsTotal=(finance:Finance)=>finance.refunds.reduce((sum,refund)=>sum+cents(refund.amount),0)/100;
-export function paymentLabel(finance?:Finance){
+export function effectivePaymentStatus(record:Pick<FinancialRecord,"finance"|"status">):Finance["paymentStatus"]{
+  if(record.finance?.paymentStatus==="paid")return "paid";
+  if(["cancelled","declined"].includes(record.status)||record.finance?.paymentStatus==="cancelled")return "cancelled";
+  return "pending";
+}
+export function paymentLabel(finance?:Finance,status=""){
+  if(effectivePaymentStatus({finance,status})==="cancelled")return "Cancelled / No Payment";
   if(finance?.paymentStatus!=="paid")return "Pending payment";
   const refunds=refundsTotal(finance);
   return refunds>=totalAmount(finance)&&refunds>0?"Refunded":refunds>0?"Partially refunded":"Paid";
@@ -34,7 +40,8 @@ function validMoney(value:unknown):value is number{
   return typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1000000&&Math.abs(value*100-Math.round(value*100))<0.00001;
 }
 export function defaultFinance(record:FinancialRecord):Finance{
-  return record.finance??{paymentStatus:"pending",method:null,paymentDate:null,baseAmount:typeof record.subtotal==="number"?record.subtotal:null,deliveryCharge:record.deliveryCharge??0,vatAmount:null,refunds:[]};
+  const finance=record.finance??{paymentStatus:"pending",method:null,paymentDate:null,baseAmount:typeof record.subtotal==="number"?record.subtotal:null,deliveryCharge:record.deliveryCharge??0,vatAmount:null,refunds:[]};
+  return effectivePaymentStatus(record)==="cancelled"?{...finance,paymentStatus:"cancelled",method:null,paymentDate:null,refunds:[]}:finance;
 }
 export function validateFinance(value:unknown,foodSubtotal?:number):Finance{
   if(!value||typeof value!=="object")throw Error("Invalid payment details.");
@@ -42,7 +49,7 @@ export function validateFinance(value:unknown,foodSubtotal?:number):Finance{
   const baseAmount=foodSubtotal??input.baseAmount;
   if(baseAmount!==null&&!validMoney(baseAmount))throw Error("Enter a valid food or service amount.");
   if(!validMoney(input.deliveryCharge))throw Error("Enter a valid delivery charge.");
-  if(input.paymentStatus!=="paid"&&input.paymentStatus!=="pending")throw Error("Select a valid payment status.");
+  if(!["paid","pending","cancelled"].includes(input.paymentStatus))throw Error("Select a valid payment status.");
   if(input.method!==null&&!["cash","transfer","card"].includes(input.method))throw Error("Select a valid payment method.");
   const paid=input.paymentStatus==="paid";
   if(paid&&(baseAmount===null||!input.method||!validDate(input.paymentDate)))throw Error("Paid orders require an amount, payment method and valid payment date.");
@@ -52,7 +59,7 @@ export function validateFinance(value:unknown,foodSubtotal?:number):Finance{
     if(!refund||!validDate(refund.date)||!validMoney(refund.amount)||refund.amount<=0||refund.date<(input.paymentDate??""))throw Error("Each refund requires an amount and date on or after payment.");
     return {date:refund.date,amount:refund.amount};
   });
-  const finance:Finance={paymentStatus:input.paymentStatus,method:input.method,paymentDate:paid?input.paymentDate:null,baseAmount,deliveryCharge:input.deliveryCharge,vatAmount:input.vatAmount,refunds:refundList};
+  const finance:Finance={paymentStatus:input.paymentStatus,method:input.paymentStatus==="cancelled"?null:input.method,paymentDate:paid?input.paymentDate:null,baseAmount,deliveryCharge:input.deliveryCharge,vatAmount:input.vatAmount,refunds:refundList};
   if(refundsTotal(finance)>totalAmount(finance))throw Error("Refunds cannot exceed the amount paid.");
   if(finance.vatAmount!==null&&(finance.baseAmount===null||finance.vatAmount>totalAmount(finance)))throw Error("VAT cannot exceed the total amount.");
   return finance;

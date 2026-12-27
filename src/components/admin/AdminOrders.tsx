@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import OrderFinancePanel from "./OrderFinancePanel";
 import SalesOverview, { initialSalesFilter } from "./SalesOverview";
-import { paymentLabel, within, recordDate, type Finance, type FinancialRecord } from "@/lib/orderFinance";
+import { effectivePaymentStatus, paymentLabel, within, recordDate, type Finance, type FinancialRecord } from "@/lib/orderFinance";
 import { addOnCost, addOnLabel } from "@/lib/cartAddOns";
 
 import { useEffect, useMemo, useState } from "react";
@@ -617,7 +616,7 @@ export default function AdminOrders() {
   const [salesFilter,setSalesFilter] = useState(initialSalesFilter);
   const [filterListDates,setFilterListDates] = useState(false);
   function matchesFinance(record:FinancialRecord) {
-    return (salesFilter.payment==="all" || (salesFilter.payment==="pending" && record.finance?.paymentStatus!=="paid") ||
+    return (salesFilter.payment==="all" || (salesFilter.payment==="pending" && effectivePaymentStatus(record)==="pending") || (salesFilter.payment==="cancelled" && effectivePaymentStatus(record)==="cancelled") ||
       (salesFilter.payment==="paid" && record.finance?.paymentStatus==="paid") ||
       (salesFilter.payment==="refunded" && ["Refunded","Partially refunded"].includes(paymentLabel(record.finance)))) &&
       (salesFilter.method==="all" || record.finance?.method===salesFilter.method) &&
@@ -769,7 +768,7 @@ export default function AdminOrders() {
         <SalesOverview records={reportRecords} filter={salesFilter} setFilter={setSalesFilter}/>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-xs font-bold"><input type="checkbox" checked={filterListDates} onChange={event=>setFilterListDates(event.target.checked)}/> Filter order list by report dates</label>
-          {hasPermission("manageMenu")&&<Link href="/admin/addons" className="rounded-lg bg-[#321B29] px-4 py-2 text-xs font-bold text-white">Add-on Management</Link>}
+
         </div>
 
         {owner && canCatering && activeTab === "catering" && (cateringRequests.some(request => request.reference.startsWith("ARE-CAT-20260921-")) || cleanupMessage) && (
@@ -1025,7 +1024,7 @@ function OrderCard({
               <span className="rounded-full bg-[#321B29] px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-white">
                 Food Order
               </span>
-              <span className="rounded-full border px-3 py-1 text-xs font-bold">{paymentLabel(order.finance)}</span>
+              <span className="rounded-full border px-3 py-1 text-xs font-bold">{paymentLabel(order.finance,order.status)}</span>
 
               <span
                 className={`rounded-full border px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.1em] ${statusClasses(
@@ -1365,7 +1364,7 @@ function RequestCard({
         <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border px-3 py-1 text-xs font-bold">{paymentLabel(request.finance)}</span>
+              <span className="rounded-full border px-3 py-1 text-xs font-bold">{paymentLabel(request.finance,request.status)}</span>
               <span className="rounded-full bg-[#321B29] px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-white">
                 {serviceLabel(
                   request.serviceType

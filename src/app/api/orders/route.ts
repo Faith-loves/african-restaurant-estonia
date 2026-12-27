@@ -11,7 +11,8 @@ import {
 import { createAdminNotification } from "@/lib/admin/notifications";
 import { retiredMenuIds, isAddOnOnlyMenuItem, projectMenuClassification } from "@/data/menuCategories";
 import { canonicalAddOnName } from "@/data/menuAddOnGroups";
-import { defaultMenuOperations, validateMenuOperations, effectiveAddOnGroups } from "@/data/menuOperations";
+import { effectiveAddOnGroups } from "@/data/menuOperations";
+import { loadMenuOperations } from "@/lib/server/menuOperations";
 import { addOnCost, MAX_ADD_ON_QUANTITY } from "@/lib/cartAddOns";
 import { allowPublicMutation } from "@/lib/server/rateLimit";
 import { getGuestTokenFromRequest, hashGuestToken } from "@/lib/server/guestSession";
@@ -464,8 +465,7 @@ export async function POST(
     const menuDocuments = await adminDb.getAll(
       ...[...new Set(menuItemIds)].map((id) => adminDb.collection("menuItems").doc(id))
     );
-    const operationsSnapshot = await adminDb.collection("settings").doc("menuOperations").get();
-    const menuOperations = operationsSnapshot.exists ? validateMenuOperations(operationsSnapshot.data()) : defaultMenuOperations;
+    const menuOperations = await loadMenuOperations();
     const menuById = new Map(menuDocuments.map((document) => [document.id, document]));
 
     for (
@@ -747,7 +747,7 @@ export async function POST(
         }
 
         const normalisedName =
-          normaliseLabel(canonicalAddOnName(requestedName));
+          normaliseLabel(requestedName);
 
         if (
           usedAddOnNames.has(
@@ -768,10 +768,7 @@ export async function POST(
 
               return (
                 name &&
-                normaliseLabel(
-                  name
-                ) ===
-                  normalisedName
+                (normaliseLabel(name) === normalisedName || normaliseLabel(name) === normaliseLabel(canonicalAddOnName(requestedName)))
               );
             }
           );
@@ -800,9 +797,9 @@ export async function POST(
         if (body.confirmCurrentPrices === true && (typeof requestedAddOn.price !== "number" || roundCurrency(requestedAddOn.price) !== roundCurrency(matchingAddOn.price))) {
           return NextResponse.json({error: `The price of ${requestedName} has changed. Please edit this item in your cart and review the new total.`},{status:409});
         }
-        usedAddOnNames.add(
-          normalisedName
-        );
+        const matchedKey=normaliseLabel(matchingAddOn.name);
+        if(usedAddOnNames.has(matchedKey))return NextResponse.json({error:"Duplicate add-on.",menuItemId},{status:400});
+        usedAddOnNames.add(matchedKey);
 
         validatedAddOns.push({
           name:

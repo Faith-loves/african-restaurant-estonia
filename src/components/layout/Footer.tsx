@@ -11,6 +11,7 @@ import {
 
 import { useLanguage } from "@/context/LanguageContext";
 import { usePublicSettings } from "@/context/PublicSettingsContext";
+import { OpeningHours } from "./OpeningHours";
 import InstagramIcon from "@/components/icons/InstagramIcon";
 
 const navigation = [
@@ -155,6 +156,7 @@ export default function Footer() {
               />
 
             </div>
+            <OpeningHours location="footer" />
 
           </div>
 

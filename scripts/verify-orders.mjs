@@ -19,14 +19,14 @@ const menuAddOns = load('src/data/menuAddOns.ts', { '@/data/menuCategories': men
 const menuAddOnGroups = load('src/data/menuAddOnGroups.ts', { '@/data/menuCategories': menuCategories, '@/data/menuAddOns': menuAddOns });
 const ops = load('src/data/menuOperations.ts',{'@/data/menuCategories':menuCategories,'@/data/menuAddOnGroups':menuAddOnGroups});
 const cartAddOns = load('src/lib/cartAddOns.ts');
-async function scenario({ unavailable = false, failEmail = false, invalid = false, itemId = 'jollof', category, isVegan = false, extras = [{ name: 'Plantain', price: 0 }], expectedStatus, expectedSubtotal = 48, mixedSizes = false, config, confirmCurrentPrices = false } = {}) {
+async function scenario({ unavailable = false, failEmail = false, invalid = false, itemId = 'jollof', category, isVegan = false, extras = [{ name: 'Plantain', price: 0 }], expectedStatus, expectedSubtotal = 48, mixedSizes = false, config, otherFoods=[], confirmCurrentPrices = false } = {}) {
   let saved;
   let batchReads = 0;
   let emailStarts = 0;
   const waits = [];
   const menu = { category, isVegan, name: 'Jollof', available: !unavailable, isTodayMenu: true, sizes: mixedSizes ? [{label:'Small',price:15},{label:'Large',price:25}] : [{ label: 'Regular', price: 10 }], addOns: [{ name: 'Plantain', price: 2 }, { name: 'Chicken', price: 4.25 }] };
   const db = {
-    collection: name => ({ doc: id => ({ id, get: async () => name==="settings" && config ? ({exists:true,data:()=>config}) : ({ exists: false }), create: async value => { saved = value; }, update: async () => {} }) }),
+    collection: name => ({get:async()=>({docs:[{id:itemId,data:()=>menu},...otherFoods.map(food=>({id:food.id,data:()=>food}))]}), doc: id => ({ id, get: async () => name==="settings" && config ? ({exists:true,data:()=>config}) : ({ exists: false }), create: async value => { saved = value; }, update: async () => {} }) }),
     getAll: async (...refs) => { batchReads++; assert.equal(refs.length, 1); return refs.map(ref => ({ id: ref.id, exists: true, data: () => menu })); },
   };
   async function email() {
@@ -41,6 +41,7 @@ async function scenario({ unavailable = false, failEmail = false, invalid = fals
     '@/data/menuCategories': menuCategories,
     '@/data/menuAddOnGroups': menuAddOnGroups,
     '@/data/menuOperations':ops,
+    '@/lib/server/menuOperations':load('src/lib/server/menuOperations.ts',{'@/lib/firebase/admin':{adminDb:db},'@/data/menuOperations':ops,'@/data/menuCategories':menuCategories,'@/data/menuData':{isHiddenMenuRecord:()=>false}}),
     '@/lib/cartAddOns': cartAddOns,
     '@/lib/firebase/admin': { adminDb: db, adminAuth: {} },
     '@/lib/email/orderEmails': { sendRestaurantOrderEmail: email, sendCustomerOrderConfirmation: email },
@@ -79,6 +80,9 @@ await Promise.race([
     await scenario({config:{...ops.defaultMenuOperations,addOns:[{group:"Extra Protein",name:"Chicken",price:8,available:true}]},extras:[{name:"Chicken",quantity:1}],expectedSubtotal:72});
     await scenario({config:{...ops.defaultMenuOperations,addOns:[{group:"Extra Protein",name:"Chicken",price:8,available:false}]},extras:[{name:"Chicken"}],expectedStatus:409});
     await scenario({confirmCurrentPrices:true,extras:[],expectedStatus:409});
+    await scenario({category:"MAIN DISH",otherFoods:[{id:"extra-source",category:"MAIN DISH",addOns:[{name:"EXTRA CRUNCH",price:2}]}],extras:[{name:"Extra Crunch",quantity:2}],expectedSubtotal:56});
+    await scenario({category:"MAIN DISH",config:{...ops.defaultMenuOperations,addOns:[{group:"Extra Protein",name:"Chicken",displayName:"Roasted Chicken",price:8,available:true,sizes:[{label:"Large",price:14,available:true}]}]},extras:[{name:"Roasted Chicken — Large",quantity:2}],expectedSubtotal:152});
+    await scenario({category:"MAIN DISH",config:{...ops.defaultMenuOperations,addOns:[{group:"Drinks",name:"Coca-Cola Can 0.33 L",price:2.45,available:false}]},extras:[{name:"Coca-Cola Can 0.33 L"}],expectedStatus:409});
     await scenario({ extras: [{ name: "Chicken", quantity: 3, price: 0.01 }], expectedSubtotal: 91 });
     await scenario({ extras: [{ name: "Chicken", quantity: 0 }], expectedStatus: 400 });
     await scenario({ extras: [{ name: "Chicken", quantity: 1.5 }], expectedStatus: 400 });

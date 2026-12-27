@@ -63,20 +63,20 @@ assert.equal(finance.salesSummary(records,"2026-12-21","2026-12-27").sales,0);
 assert.equal(finance.salesSummary(records,"2026-12-21","2026-12-27").refunds,15);
 console.log("PASS: authoritative subtotal, payment/refund validation, Tallinn date ranges and accurate daily/weekly/monthly financial totals.");
 
-let authorized=true,permission,stored=null,financeRow={subtotal:45},history=[];
+let authorized=true,permission,stored=null,publicSettings={restaurantName:"Client name"},financeRow={subtotal:45},history=[];
 const reply=(body,options)=>({body,status:options?.status??200});
 deps.set("next/server",{NextResponse:{json:reply}});
 deps.set("firebase-admin/firestore",{FieldValue:{serverTimestamp:()=>"server-timestamp"}});
 deps.set("@/lib/server/requireAdmin",{requireAdminPermission:async(_,key)=>{permission=key;if(!authorized)throw Error("FORBIDDEN");return{decodedToken:{uid:"admin"}};}});
-const menuRows=new Map([["priced",{name:"Meal",category:"MAIN DISH",available:false,sizes:[{price:10}],isTodayMenu:false}],["unpriced",{category:"MAIN DISH",available:false,sizes:[{}]}],["archived",{category:"MAIN DISH",archived:true,available:false,sizes:[{price:10}]}],["egusi-soup",{category:"MAIN DISH",menuCategoryRevision:"owner-category-groups-v1",available:true,isTodayMenu:true,sizes:[{price:15}]}]]);
+const menuRows=new Map([["priced",{name:"Meal",category:"MAIN DISH",available:false,sizes:[{price:10}],isTodayMenu:false}],["partial",{name:"Partially priced",category:"MAIN DISH",available:false,pricePending:true,sizes:[{label:"Small",price:9},{label:"Large"}]}],["unpriced",{category:"MAIN DISH",available:false,sizes:[{}]}],["archived",{category:"MAIN DISH",archived:true,available:false,sizes:[{price:10}]}],["egusi-soup",{category:"MAIN DISH",menuCategoryRevision:"owner-category-groups-v1",available:true,isTodayMenu:true,sizes:[{price:15}]}]]);
 const menuRef=id=>({id,kind:"menu"});
 const opsRef={kind:"ops"},orderRef={kind:"order",collection:()=>({doc:()=>({kind:"history"})})};
 const db={
- collection:name=>name==="menuItems"?{get:async()=>({docs:[...menuRows.keys()].map(id=>({ref:menuRef(id)}))}),where:(_field,_op,value)=>({limit:()=>({kind:"query",value})})}:name==="settings"?{doc:()=>({...opsRef,get:async()=>({exists:!!stored,data:()=>stored})})}:{doc:()=>orderRef},
+ collection:name=>name==="menuItems"?{get:async()=>({docs:[...menuRows.keys()].map(id=>({id,ref:menuRef(id),data:()=>menuRows.get(id)}))}),where:(_field,_op,value)=>({limit:()=>({kind:"query",value})})}:name==="settings"?{doc:id=>id==="public"?{kind:"public"}:({...opsRef,get:async()=>({exists:!!stored,data:()=>stored})})}:{doc:()=>orderRef},
  runTransaction:async fn=>fn({
   get:async ref=>ref.kind==="ops"?{exists:!!stored,data:()=>stored}:ref.kind==="query"?{empty:![...menuRows.values()].some(row=>row.category===ref.value)}:{data:()=>financeRow},
   getAll:async(...refs)=>refs.map(ref=>({id:ref.id,ref,data:()=>menuRows.get(ref.id)})),
-  set:(ref,value)=>{if(ref.kind==="ops")stored=value;else history.push(value);},
+  set:(ref,value)=>{if(ref.kind==="ops")stored=value;else if(ref.kind==="public")publicSettings={...publicSettings,...value};else history.push(value);},
   update:(ref,value)=>{if(ref.kind==="order")financeRow={...financeRow,...value};else menuRows.set(ref.id,{...menuRows.get(ref.id),...value});},
  })
 };
@@ -85,7 +85,7 @@ const request=body=>new Request("https://example.com",{method:"POST",headers:{"C
 const configRoute=load("src/app/api/menu-operations/route.ts");
 authorized=false;assert.equal((await configRoute.PATCH(request(config))).status,403);
 authorized=true;assert.equal((await configRoute.PATCH(request(config))).status,200);
-assert.equal(permission,"manageMenu");assert.equal((await configRoute.GET()).body.version,1);
+assert.equal(permission,"manageMenu");assert.equal(publicSettings.restaurantName,"Client name");assert.equal(publicSettings.menuOperationsRevision,1);assert.equal((await configRoute.GET()).body.version,1);
 assert.equal((await configRoute.PATCH(request(config))).status,400,"reject stale settings write");
 menuRows.set("custom",{category:custom.id,available:true,sizes:[{price:9}]});
 assert.equal((await configRoute.PATCH(request({...stored,categories:stored.categories.filter(item=>item.id!==custom.id)}))).status,400);
@@ -93,7 +93,7 @@ const bulk=load("src/app/api/admin/menu/availability/route.ts");
 authorized=false;assert.equal((await bulk.POST(request({available:true}))).status,403);
 authorized=true;assert.equal((await bulk.POST(request({available:true}))).status,200);
 assert.equal(menuRows.get("priced").available,true);assert.equal(menuRows.get("priced").isTodayMenu,false);
-assert.equal(menuRows.get("unpriced").available,false);assert.equal(menuRows.get("archived").available,false);
+assert.equal(menuRows.get("partial").available,true);assert.equal(menuRows.get("partial").pricePending,false);assert.equal(menuRows.get("unpriced").available,false);assert.equal(menuRows.get("archived").available,false);
 assert.equal((await bulk.POST(request({available:false,category:"SOUP"}))).status,200);
 assert.equal(menuRows.get("egusi-soup").available,false);assert.equal(menuRows.get("egusi-soup").isTodayMenu,true);
 assert.equal(menuRows.get("priced").available,true);

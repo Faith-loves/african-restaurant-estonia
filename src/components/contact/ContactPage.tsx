@@ -16,6 +16,7 @@ import {
   Send,
 } from "lucide-react";
 
+import { OpeningHours } from "@/components/layout/OpeningHours";
 import InstagramIcon from "@/components/icons/InstagramIcon";
 import { usePublicSettings } from "@/context/PublicSettingsContext";
 
@@ -169,6 +170,7 @@ export default function ContactPage() {
             </p>
 
             <div className="mt-8 space-y-3">
+              <OpeningHours location="contact" />
 
               <ContactCard
                 icon={Mail}

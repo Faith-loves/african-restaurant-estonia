@@ -134,6 +134,7 @@ deps.set('react', {
   },
   useEffect: () => {},
   useMemo: fn => fn(),
+  useRef: initial => ({current:initial}),
 });
 deps.set('next/link',{default:'Link'});
 deps.set('@/context/MenuOperationsContext',{useMenuOperations:()=>({config:load('src/data/menuOperations.ts').defaultMenuOperations,ready:true})});
@@ -141,6 +142,7 @@ deps.set('next/navigation', { useRouter: () => ({ push() {} }) });
 deps.set('lucide-react', {});
 deps.set('@/context/AdminAuthContext', { useAdminAuth: () => ({ loading: false }) });
 for (const moduleName of ['@/components/admin/AdminFoodForm', '@/components/admin/ApplyMenuCategories', '@/components/admin/ApplyMenuUpdates', '@/components/menu/MenuItemImage']) deps.set(moduleName, { default: moduleName });
+deps.set("./DragHandle",load("src/components/admin/DragHandle.tsx"));
 const { default: AdminMenuManager } = load('src/components/admin/AdminMenuManager.tsx');
 function render() {
   stateIndex = 0;
@@ -157,7 +159,8 @@ function categoryButtons(tree) {
 }
 const articleIds = tree => tree.filter(node => node.type === 'article').map(node => node.key).sort();
 let adminTree = render();
-assert.equal(adminTree.filter(node => node.type === 'details').length, 1);
+assert.equal(adminTree.filter(node => node.type === 'details').length, 0,'Obsolete catalogue migration controls removed');
+assert.ok(adminTree.some(node=>node.props?.['aria-label']?.startsWith?.('Drag ')));
 assert.deepEqual(categoryButtons(adminTree).map(button => button.props.children[0]), menuCategoryGroups.map(([, label]) => label));
 assert.equal(categoryButtons(adminTree)[0].key, "MAIN DISH");
 assert.deepEqual(categoryButtons(adminTree).filter(button => button.props['aria-pressed']).map(button => button.key), ['MAIN DISH']);

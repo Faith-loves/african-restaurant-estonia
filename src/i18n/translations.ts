@@ -3,6 +3,7 @@ export const supportedLanguages = ["en", "et", "fi", "ru"] as const;
 export type Language = (typeof supportedLanguages)[number];
 
 type TranslationKey =
+  | "nav.today"
   | "nav.home"
   | "nav.menu"
   | "nav.about"
@@ -111,6 +112,7 @@ type TranslationSet = Record<TranslationKey, string>;
 
 const english: TranslationSet = {
   "nav.home": "Home",
+  "nav.today": "Today’s Menu",
   "nav.menu": "Menu",
   "nav.about": "About",
   "nav.catering": "Catering",
@@ -226,6 +228,7 @@ export const translations: Record<Language, TranslationSet> = {
     "catering.threeLitres": "3 liitrit",
     "catering.fiveLitres": "5 liitrit",
     "nav.home": "Avaleht",
+    "nav.today": "Tänane menüü",
     "nav.menu": "Menüü",
     "nav.about": "Meist",
     "nav.catering": "Catering",
@@ -300,6 +303,7 @@ export const translations: Record<Language, TranslationSet> = {
     "catering.threeLitres": "3 litraa",
     "catering.fiveLitres": "5 litraa",
     "nav.home": "Etusivu",
+    "nav.today": "Päivän menu",
     "nav.menu": "Menu",
     "nav.about": "Tietoa meistä",
     "nav.catering": "Catering",
@@ -374,6 +378,7 @@ export const translations: Record<Language, TranslationSet> = {
     "catering.threeLitres": "3 литра",
     "catering.fiveLitres": "5 литров",
     "nav.home": "Главная",
+    "nav.today": "Меню дня",
     "nav.menu": "Меню",
     "nav.about": "О нас",
     "nav.catering": "Кейтеринг",

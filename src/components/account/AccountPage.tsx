@@ -91,6 +91,7 @@ export default function AccountPage() {
             <p className="mt-2 text-sm font-semibold text-[#151313]/60">{user && !guestActive ? user.email : "Your guest orders are secured to this browser session."}</p>
           </div>
           <div className="flex flex-wrap gap-3">
+            <Link href="/todays-menu" className="inline-flex min-h-11 items-center rounded-xl bg-[#D89A27] px-4 py-3 text-sm font-extrabold text-[#321B29]">View Today’s Menu</Link>
             <CustomerOrderUpdates orders={orders} identityKey={user?.uid || "guest"} />
             <button type="button" onClick={() => void loadOrders()} disabled={loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#321B29]/15 bg-white px-4 py-3 text-sm font-extrabold text-[#321B29] disabled:opacity-60"><RefreshCw size={16} className={loading ? "animate-spin" : ""} />Refresh</button>
             {user && !guestActive ? <button type="button" onClick={() => void logout()} className="min-h-11 rounded-xl bg-[#321B29] px-4 py-3 text-sm font-extrabold text-white">Log out</button> : <button type="button" onClick={() => { if (window.confirm("Exit this guest session? You may lose access to its order history on this device.")) void exitGuestSession().then(() => router.replace("/")); }} className="min-h-11 rounded-xl bg-[#321B29] px-4 py-3 text-sm font-extrabold text-white">Exit Guest Session</button>}
@@ -100,7 +101,7 @@ export default function AccountPage() {
         <div className="mt-9 rounded-[26px] border border-[#321B29]/10 bg-white p-6 shadow-[0_12px_40px_rgba(50,27,41,0.06)] sm:p-8">
           <div className="flex items-center gap-3"><ShoppingBag className="text-[#B9472E]" size={22} /><h2 className="font-[var(--font-cormorant)] text-3xl font-bold text-[#321B29]">Your Orders</h2></div>
           {error && <p role="alert" className="mt-5 rounded-xl bg-[#B9472E]/10 p-4 text-sm font-bold text-[#B9472E]">{error}</p>}
-          {!loading && !error && orders.length === 0 && <div className="mt-7 rounded-2xl bg-[#FFF8EC] p-6 text-center"><p className="font-[var(--font-cormorant)] text-3xl font-bold text-[#321B29]">No orders yet</p><p className="mt-2 text-sm font-semibold text-[#151313]/60">Orders placed from this account will appear here.</p><Link href="/menu" className="mt-5 inline-flex rounded-xl bg-[#321B29] px-5 py-3 text-sm font-extrabold text-white">View Menu</Link></div>}
+          {!loading && !error && orders.length === 0 && <div className="mt-7 rounded-2xl bg-[#FFF8EC] p-6 text-center"><p className="font-[var(--font-cormorant)] text-3xl font-bold text-[#321B29]">No orders yet</p><p className="mt-2 text-sm font-semibold text-[#151313]/60">Orders placed from this account will appear here.</p></div>}
           <div className="mt-6 space-y-5">
             {orders.map((order) => (
               <article key={order.id} className="rounded-2xl border border-[#321B29]/10 bg-[#FFF8EC] p-5 sm:p-6">

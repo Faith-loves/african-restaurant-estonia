@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { requireAdminPermission } from "@/lib/server/requireAdmin";
-import { defaultMenuOperations, validateMenuOperations } from "@/data/menuOperations";
+import { defaultMenuOperations, validateMenuOperations, validateAddOnDisplayNames } from "@/data/menuOperations";
+
+import { loadMenuOperations } from "@/lib/server/menuOperations";
 
 const document = () => adminDb.collection("settings").doc("menuOperations");
 export const dynamic = "force-dynamic";
 export async function GET() {
   try {
-    const snapshot = await document().get();
-    return NextResponse.json(snapshot.exists ? validateMenuOperations(snapshot.data()) : defaultMenuOperations, {headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json(await loadMenuOperations(), {headers:{"Cache-Control":"no-store"}});
   } catch {
     return NextResponse.json({error:"Unable to load menu settings."},{status:503});
   }
@@ -19,6 +20,8 @@ export async function PATCH(request: Request) {
   }
   try {
     const next = validateMenuOperations(await request.json());
+    const {catalogue}=await loadMenuOperations();
+    validateAddOnDisplayNames({...next,catalogue});
     const saved = await adminDb.runTransaction(async transaction => {
       const snapshot = await transaction.get(document());
       const current = snapshot.exists ? validateMenuOperations(snapshot.data()) : defaultMenuOperations;
@@ -29,9 +32,10 @@ export async function PATCH(request: Request) {
       }
       const updated = {...next,version:next.version+1};
       transaction.set(document(),updated);
+      transaction.set(adminDb.collection("settings").doc("public"),{menuOperationsRevision:updated.version},{merge:true});
       return updated;
     });
-    return NextResponse.json(saved);
+    return NextResponse.json({...saved,catalogue},{headers:{"Cache-Control":"no-store"}});
   } catch (error) {
     return NextResponse.json({error:error instanceof Error ? error.message : "Unable to save menu settings."},{status:400});
   }
