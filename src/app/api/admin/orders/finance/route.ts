@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
+import { adminFailureResponse, databaseFailureResponse } from "@/lib/server/adminErrors";
+import { firebaseErrorCode, isFirestoreQuotaError } from "@/lib/firebase/errors";
 import { requireAdminPermission } from "@/lib/server/requireAdmin";
 import { validateFinance,totalAmount } from "@/lib/orderFinance";
 export async function POST(request:Request){
@@ -8,7 +10,7 @@ export async function POST(request:Request){
   try{body=await request.json();}catch{return NextResponse.json({error:"Invalid payment details."},{status:400});}
   if(!body||!["orders","cateringRequests"].includes(body.collection)||typeof body.id!=="string"||!body.id||body.id.includes("/")||body.id.length>200)return NextResponse.json({error:"Invalid order."},{status:400});
   let actor: string;
-  try{actor=(await requireAdminPermission(request,body.collection==="orders"?"manageOrders":"manageCatering")).decodedToken.uid;}catch{return NextResponse.json({error:"Permission required."},{status:403});}
+  try{actor=(await requireAdminPermission(request,body.collection==="orders"?"manageOrders":"manageCatering")).decodedToken.uid;}catch(error){return adminFailureResponse(error,"Order payment management permission required.");}
   try{
     const ref=adminDb.collection(body.collection).doc(body.id);
     const finance=await adminDb.runTransaction(async tx=>{
@@ -29,5 +31,5 @@ export async function POST(request:Request){
       return finance;
     });
     return NextResponse.json({finance});
-  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Payment details could not be saved."},{status:400});}
+  }catch(error){if(firebaseErrorCode(error)||isFirestoreQuotaError(error))return databaseFailureResponse(error);return NextResponse.json({error:error instanceof Error?error.message:"Payment details could not be saved."},{status:400});}
 }

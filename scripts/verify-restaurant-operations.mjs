@@ -66,6 +66,7 @@ console.log("PASS: authoritative subtotal, payment/refund validation, Tallinn da
 let authorized=true,permission,stored=null,publicSettings={restaurantName:"Client name"},financeRow={subtotal:45},history=[];
 const reply=(body,options)=>({body,status:options?.status??200});
 deps.set("next/server",{NextResponse:{json:reply}});
+deps.set("next/cache",{unstable_cache:fn=>fn,revalidateTag:()=>{}});
 deps.set("firebase-admin/firestore",{FieldValue:{serverTimestamp:()=>"server-timestamp"}});
 deps.set("@/lib/server/requireAdmin",{requireAdminPermission:async(_,key)=>{permission=key;if(!authorized)throw Error("FORBIDDEN");return{decodedToken:{uid:"admin"}};}});
 const menuRows=new Map([["priced",{name:"Meal",category:"MAIN DISH",available:false,sizes:[{price:10}],isTodayMenu:false}],["partial",{name:"Partially priced",category:"MAIN DISH",available:false,pricePending:true,sizes:[{label:"Small",price:9},{label:"Large"}]}],["unpriced",{category:"MAIN DISH",available:false,sizes:[{}]}],["archived",{category:"MAIN DISH",archived:true,available:false,sizes:[{price:10}]}],["egusi-soup",{category:"MAIN DISH",menuCategoryRevision:"owner-category-groups-v1",available:true,isTodayMenu:true,sizes:[{price:15}]}]]);
@@ -85,8 +86,8 @@ const request=body=>new Request("https://example.com",{method:"POST",headers:{"C
 const configRoute=load("src/app/api/menu-operations/route.ts");
 authorized=false;assert.equal((await configRoute.PATCH(request(config))).status,403);
 authorized=true;assert.equal((await configRoute.PATCH(request(config))).status,200);
-assert.equal(permission,"manageMenu");assert.equal(publicSettings.restaurantName,"Client name");assert.equal(publicSettings.menuOperationsRevision,1);assert.equal((await configRoute.GET()).body.version,1);
-assert.equal((await configRoute.PATCH(request(config))).status,400,"reject stale settings write");
+assert.equal(permission,"manageMenu");assert.equal(publicSettings.restaurantName,"Client name");assert.equal(publicSettings.menuOperationsRevision,1);assert.equal((await configRoute.GET(new Request("https://example.com/api/menu-operations?settingsOnly=1"))).body.version,1);
+assert.equal((await configRoute.PATCH(request(config))).status,409,"reject stale settings write");
 menuRows.set("custom",{category:custom.id,available:true,sizes:[{price:9}]});
 assert.equal((await configRoute.PATCH(request({...stored,categories:stored.categories.filter(item=>item.id!==custom.id)}))).status,400);
 const bulk=load("src/app/api/admin/menu/availability/route.ts");

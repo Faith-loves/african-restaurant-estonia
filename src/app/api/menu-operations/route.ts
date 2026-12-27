@@ -1,22 +1,45 @@
 import { NextResponse } from "next/server";
+import { unstable_cache, revalidateTag } from "next/cache";
 import { adminDb } from "@/lib/firebase/admin";
 import { requireAdminPermission } from "@/lib/server/requireAdmin";
+import { adminFailureResponse, databaseFailureResponse } from "@/lib/server/adminErrors";
+import { isFirestoreQuotaError, firebaseErrorCode, FIRESTORE_QUOTA_RETRY_SECONDS } from "@/lib/firebase/errors";
 import { defaultMenuOperations, validateMenuOperations, validateAddOnDisplayNames } from "@/data/menuOperations";
-
-import { loadMenuOperations } from "@/lib/server/menuOperations";
+import { loadMenuConfiguration, loadMenuOperations } from "@/lib/server/menuOperations";
 
 const document = () => adminDb.collection("settings").doc("menuOperations");
-export const dynamic = "force-dynamic";
-export async function GET() {
+const legacyTag = "public-menu-operations-legacy";
+// Keep older open tabs compatible while eliminating their per-request full-menu scan.
+const cachedLegacyOperations = unstable_cache(loadMenuOperations, ["menu-operations-legacy-v2"], { tags: [legacyTag], revalidate: 300 });
+let quotaRetryAt = 0;
+let settingsRequest: ReturnType<typeof loadMenuConfiguration> | undefined;
+let legacyRequest: ReturnType<typeof loadMenuOperations> | undefined;
+function coalescedLoad(settingsOnly: boolean) {
+  if (settingsOnly) {
+    settingsRequest ??= loadMenuConfiguration().finally(() => { settingsRequest = undefined; });
+    return settingsRequest;
+  }
+  legacyRequest ??= cachedLegacyOperations().finally(() => { legacyRequest = undefined; });
+  return legacyRequest;
+}
+function quotaFailure(error: unknown) {
+  if (isFirestoreQuotaError(error)) quotaRetryAt = Date.now() + FIRESTORE_QUOTA_RETRY_SECONDS * 1000;
+  return databaseFailureResponse(error, "Could not load the latest menu settings. Please retry shortly.");
+}
+
+export async function GET(request: Request) {
+  if (Date.now() < quotaRetryAt) return databaseFailureResponse({code:"resource-exhausted"});
   try {
-    return NextResponse.json(await loadMenuOperations(), {headers:{"Cache-Control":"no-store"}});
-  } catch {
-    return NextResponse.json({error:"Unable to load menu settings."},{status:503});
+    const settingsOnly = new URL(request.url).searchParams.get("settingsOnly") === "1";
+    const config = await coalescedLoad(settingsOnly);
+    return NextResponse.json(config, {headers:{"Cache-Control":"no-store"}});
+  } catch (error) {
+    return quotaFailure(error);
   }
 }
 export async function PATCH(request: Request) {
-  try { await requireAdminPermission(request,"manageMenu"); } catch {
-    return NextResponse.json({error:"Menu management permission required."},{status:403});
+  try { await requireAdminPermission(request,"manageMenu"); } catch (error) {
+    return adminFailureResponse(error,"Menu management permission required.");
   }
   try {
     const next = validateMenuOperations(await request.json());
@@ -35,8 +58,13 @@ export async function PATCH(request: Request) {
       transaction.set(adminDb.collection("settings").doc("public"),{menuOperationsRevision:updated.version},{merge:true});
       return updated;
     });
+    quotaRetryAt=0;
+    // The write is already committed; a cache failure must not report save failure.
+    try { revalidateTag(legacyTag,{expire:0}); } catch { console.warn("Could not invalidate legacy menu cache."); }
     return NextResponse.json({...saved,catalogue},{headers:{"Cache-Control":"no-store"}});
   } catch (error) {
-    return NextResponse.json({error:error instanceof Error ? error.message : "Unable to save menu settings."},{status:400});
+    if (firebaseErrorCode(error) || isFirestoreQuotaError(error)) return quotaFailure(error);
+    const message = error instanceof Error ? error.message : "Unable to save menu settings.";
+    return NextResponse.json({error:message},{status:message.startsWith("Settings changed elsewhere")?409:400});
   }
 }

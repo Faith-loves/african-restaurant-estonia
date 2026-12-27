@@ -1,4 +1,7 @@
-﻿"use client";
+"use client";
+
+import { FIRESTORE_QUOTA_MESSAGE, isFirestoreQuotaError } from "@/lib/firebase/errors";
+import { subscribeToLiveMenu } from "@/lib/firebase/sharedMenu";
 
 import {
   useEffect,
@@ -7,9 +10,7 @@ import {
 } from "react";
 
 import {
-  collection,
   doc,
-  onSnapshot,
   serverTimestamp,
   setDoc,
   type DocumentData,
@@ -111,7 +112,7 @@ export default function AdminMenuManager() {
     useRouter();
 
   const { loading: adminLoading } = useAdminAuth();
-  const {config,save,ready} = useMenuOperations();
+  const {config,save,ready,error:operationsError,refresh:refreshOperations} = useMenuOperations();
   const [bulkBusy,setBulkBusy] = useState(false);
   const [bulkMessage,setBulkMessage] = useState("");
   const checkingAdmin = adminLoading;
@@ -203,12 +204,7 @@ export default function AdminMenuManager() {
     }, MENU_LOAD_TIMEOUT_MS);
 
     try {
-      unsubscribe = onSnapshot(
-        collection(
-          db,
-          "menuItems"
-        ),
-        {includeMetadataChanges:true},
+      unsubscribe = subscribeToLiveMenu(
         (snapshot) => {
           if(snapshot.metadata.fromCache)return;
           if (!active) {
@@ -237,9 +233,11 @@ export default function AdminMenuManager() {
             snapshotError
           );
 
-          finishWithError(
-            "Unable to load the menu from Firestore."
-          );
+          // The shared listener can reconnect after the quota/network cool-down.
+          initialLoadSettled = true;
+          clearLoadTimeout();
+          setSyncError(isFirestoreQuotaError(snapshotError) ? FIRESTORE_QUOTA_MESSAGE : "Unable to load the menu from Firestore. Please retry.");
+          setSyncingMenu(false);
         }
       );
     } catch (snapshotError) {
@@ -335,8 +333,10 @@ export default function AdminMenuManager() {
     if (!window.confirm(`Make ${category ? operationsCategoryLabel(category,config) : "all active foods"} ${available ? "available" : "unavailable"}? Today's Menu selection is unchanged; unpriced/archived foods stay protected.`)) return;
     setBulkBusy(true); setError("");setBulkMessage("");
     try {
-      const token = await auth.currentUser?.getIdToken();
-      const response = await fetch("/api/admin/menu/availability",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({available,category})});
+      const user=auth.currentUser;if(!user)throw Error("Sign in again.");
+      const send=async(force:boolean)=>fetch("/api/admin/menu/availability",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${await user.getIdToken(force)}`},body:JSON.stringify({available,category})});
+      let response=await send(false);
+      if(response.status===401)response=await send(true);
       const data = await response.json();
       if (!response.ok) throw Error(data.error ?? "Bulk update failed.");
       setBulkMessage(`Updated ${data.updated} food(s). ${data.skipped??0} without a valid price remain unavailable. Today’s Menu selection was preserved.`);
@@ -538,7 +538,8 @@ export default function AdminMenuManager() {
           </div>}
         </div>
 
-        {syncError && (
+        {operationsError && <div role="alert" className="mb-3 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">{operationsError} <button type="button" className="underline" onClick={()=>void refreshOperations()}>Retry</button></div>}
+          {syncError && (
           <div className="mb-6 rounded-2xl border border-[#D89A27]/40 bg-[#D89A27]/15 px-5 py-4 text-sm font-bold leading-6 text-[#321B29]">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <span>{syncError}</span>

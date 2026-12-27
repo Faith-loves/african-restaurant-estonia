@@ -73,7 +73,7 @@ function renderMenu(query, fixedFilter, fixtureItems = items, loading = false, l
       useRouter: () => ({ push: href => navigations.push(href) }),
       useSearchParams: () => new URLSearchParams(query),
     },
-    'lucide-react': {}, '@/lib/firebase/client': {}, '@/lib/analytics/ga4': { menuItemToAnalyticsItem: () => null },
+    'lucide-react': {}, '@/lib/firebase/client': {}, '@/lib/firebase/errors': load('src/lib/firebase/errors.ts', {}, true), '@/lib/firebase/sharedMenu': { subscribeToLiveMenu: () => () => {}, retryLiveMenu: () => {} }, '@/lib/analytics/ga4': { menuItemToAnalyticsItem: () => null },
     '@/context/AnalyticsConsentContext': { useAnalyticsConsent: () => ({ consent: false }) },
     '@/data/menuData': { menuItems: [], isHiddenMenuRecord: () => false, menuImageById: {} },
     '@/data/menuCategories': menuCategories,

@@ -1,16 +1,17 @@
-﻿import {
+import {
   NextResponse,
 } from "next/server";
 
 import cloudinary from "@/lib/cloudinary";
 
+import { adminFailureResponse } from "@/lib/server/adminErrors";
 import { requireAdminPermission } from "@/lib/server/requireAdmin";
 
 export async function POST(
   request: Request
 ) {
+  try { await requireAdminPermission(request, "manageImages"); } catch(error) { return adminFailureResponse(error, "Menu image management permission required."); }
   try {
-    await requireAdminPermission(request, "manageImages");
 
     const body =
       await request.json();

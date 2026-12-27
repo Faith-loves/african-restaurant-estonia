@@ -1,4 +1,6 @@
-﻿"use client";
+"use client";
+
+import { subscribeToLiveMenu } from "@/lib/firebase/sharedMenu";
 
 import {
   useEffect,
@@ -7,9 +9,7 @@ import {
 } from "react";
 
 import {
-  collection,
   doc,
-  onSnapshot,
   serverTimestamp,
   writeBatch,
 } from "firebase/firestore";
@@ -176,11 +176,7 @@ export default function AdminTodayMenu() {
     }
 
     const unsubscribe =
-      onSnapshot(
-        collection(
-          db,
-          "menuItems"
-        ),
+      subscribeToLiveMenu(
         (snapshot) => {
           const menuItemsById = new Map<string, TodayMenuItem>(
             catalogMenuItems.filter(item => !isHiddenMenuRecord(item.id, item.category)).map((item) => [

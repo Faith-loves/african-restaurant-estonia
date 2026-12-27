@@ -1,5 +1,7 @@
 "use client";
 
+import { subscribeToLiveMenu } from "@/lib/firebase/sharedMenu";
+
 import {
   FormEvent,
   useEffect,
@@ -13,10 +15,6 @@ import {
   useRouter,
 } from "next/navigation";
 
-import {
-  collection,
-  onSnapshot,
-} from "firebase/firestore";
 
 import {
   AlertCircle,
@@ -36,10 +34,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-
-import {
-  db,
-} from "@/lib/firebase/client";
 
 import {
   CateringRequest,
@@ -152,11 +146,7 @@ export default function CateringRequestForm() {
 
   useEffect(() => {
     const unsubscribe =
-      onSnapshot(
-        collection(
-          db,
-          "menuItems"
-        ),
+      subscribeToLiveMenu(
         (snapshot) => {
           const records =
             snapshot.docs

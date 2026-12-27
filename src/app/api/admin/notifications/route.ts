@@ -4,6 +4,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { hasAdminPermission, type AdminRecord } from "@/lib/admin/permissions";
 import { getAdminAuthorization } from "@/lib/server/requireAdmin";
+import { adminFailureResponse } from "@/lib/server/adminErrors";
 
 type NotificationType = "order" | "catering" | "gift-box";
 
@@ -42,8 +43,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ notifications, unreadCount: notifications.filter((notification) => !notification.read).length });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "UNAUTHORIZED";
-    return NextResponse.json({ error: message === "FORBIDDEN" ? "Forbidden." : "Unauthorized." }, { status: message === "FORBIDDEN" ? 403 : 401 });
+    return adminFailureResponse(error, "Notification permission required.");
   }
 }
 
@@ -66,7 +66,6 @@ export async function PATCH(request: Request) {
     await notification.ref.update({ readBy: { ...readBy, [decodedToken.uid]: true }, updatedAt: FieldValue.serverTimestamp() });
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "UNAUTHORIZED";
-    return NextResponse.json({ error: message === "FORBIDDEN" ? "Forbidden." : "Unable to mark notification as read." }, { status: message === "FORBIDDEN" ? 403 : 401 });
+    return adminFailureResponse(error, "Notification permission required.");
   }
 }

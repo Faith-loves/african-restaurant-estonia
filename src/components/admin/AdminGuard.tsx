@@ -38,7 +38,7 @@ export default function AdminGuard({ children, permission, ownerOnly = false }: 
 
   const value = useMemo(() => ({ admin, owner, hasPermission }), [admin, hasPermission, owner]);
   if (loading || !guestReady) return <main className="p-6">Checking admin access…</main>;
-  if (error) return <main className="mx-auto max-w-xl p-6 text-center"><h1 className="text-2xl font-semibold">Administrator access is unavailable</h1><p className="mt-2 text-gray-600">Firebase could not verify administrator access. You can retry without signing out.</p><button type="button" onClick={retry} className="mt-5 min-h-11 rounded bg-black px-5 py-3 text-white">Retry</button></main>;
+  if (error) return <main className="mx-auto max-w-xl p-6 text-center"><h1 className="text-2xl font-semibold">Administrator access is unavailable</h1><p className="mt-2 text-gray-600">{error} You can retry without signing out.</p><button type="button" onClick={retry} className="mt-5 min-h-11 rounded bg-black px-5 py-3 text-white">Retry</button></main>;
   if (!allowed) return <main className="mx-auto max-w-xl p-6 text-center"><h1 className="text-2xl font-semibold">Access denied</h1><p className="mt-2 text-gray-600">Your account does not have permission to view this admin area.</p><button type="button" onClick={() => router.push("/admin")} className="mt-5 min-h-11 rounded bg-black px-5 py-3 text-white">Back to dashboard</button></main>;
   return <AdminAuthorizationContext.Provider value={value}>{children}</AdminAuthorizationContext.Provider>;
 }

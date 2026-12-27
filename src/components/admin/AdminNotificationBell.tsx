@@ -47,7 +47,7 @@ function relativeTime(value: string | null) {
 async function loadNotifications(user: User) {
   const token = await user.getIdToken();
   const response = await fetch("/api/admin/notifications", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-  if (!response.ok) return null;
+  if (!response.ok) return { retryAfter: response.status === 429 ? 900_000 : 180_000 } as const;
   return (await response.json()) as { notifications: NotificationItem[]; unreadCount: number };
 }
 
@@ -60,17 +60,24 @@ export default function AdminNotificationBell() {
 
   useEffect(() => {
     let active = true;
+    let inFlight = false;
+    let lastRequest = 0;
+    let retryAt = 0;
 
     async function refresh(nextUser: User) {
+      if (inFlight || Date.now() < retryAt || Date.now() - lastRequest < 120_000) return;
+      inFlight = true;
+      lastRequest = Date.now();
       try {
         const result = await loadNotifications(nextUser);
-        if (active && result) {
+        if ("retryAfter" in result) { retryAt = Date.now() + result.retryAfter; return; }
+        if (active) {
           setNotifications(result.notifications);
           setUnreadCount(result.unreadCount);
         }
       } catch {
         // Protected notification failures stay quiet in the admin chrome.
-      }
+      } finally { inFlight = false; }
     }
 
     if (!user || !authorized || adminLoading) return () => { active = false; };
@@ -78,7 +85,7 @@ export default function AdminNotificationBell() {
     const refreshIfVisible = () => {
       if (document.visibilityState === "visible") void refresh(user);
     };
-    const timer = window.setInterval(refreshIfVisible, 60_000);
+    const timer = window.setInterval(refreshIfVisible, 180_000);
     document.addEventListener("visibilitychange", refreshIfVisible);
 
     return () => {

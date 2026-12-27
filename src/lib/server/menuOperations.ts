@@ -4,13 +4,20 @@ import { projectMenuClassification } from "@/data/menuCategories";
 import { isHiddenMenuRecord } from "@/data/menuData";
 import type { MenuItem } from "@/types/menu";
 
-// Never persist this derived catalogue: it must always reflect the live menu.
+// Lightweight read for interactive clients. The live Firestore menu listener
+// already has the food records necessary to derive the catalogue.
+export async function loadMenuConfiguration() {
+  const snapshot = await adminDb.collection("settings").doc("menuOperations").get();
+  return snapshot.exists ? validateMenuOperations(snapshot.data()) : defaultMenuOperations;
+}
+
+// Checkout and explicit settings writes must validate against current saved
+// data. Never use a stale cache to approve a customer's price or a mutation.
 export async function loadMenuOperations() {
-  const [snapshot, menu] = await Promise.all([
-    adminDb.collection("settings").doc("menuOperations").get(),
+  const [config, menu] = await Promise.all([
+    loadMenuConfiguration(),
     adminDb.collection("menuItems").get(),
   ]);
-  const config = snapshot.exists ? validateMenuOperations(snapshot.data()) : defaultMenuOperations;
   const foods = menu.docs.flatMap(doc=>{
     const data=doc.data();
     if(data.archived || isHiddenMenuRecord(doc.id,data.category))return [];

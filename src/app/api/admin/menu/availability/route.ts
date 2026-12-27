@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
+import { adminFailureResponse, databaseFailureResponse } from "@/lib/server/adminErrors";
 import { requireAdminPermission } from "@/lib/server/requireAdmin";
 import { projectMenuClassification, matchesMenuCategory } from "@/data/menuCategories";
 import { isHiddenMenuRecord } from "@/data/menuData";
 export async function POST(request:Request) {
-  try {await requireAdminPermission(request,"manageMenu");} catch {return NextResponse.json({error:"Menu management permission required."},{status:403});}
+  try {await requireAdminPermission(request,"manageMenu");} catch (error) {return adminFailureResponse(error,"Menu management permission required.");}
   try {
     const {available,category} = await request.json();
     if (typeof available !== "boolean" || (category !== undefined && typeof category !== "string")) return NextResponse.json({error:"Invalid availability update."},{status:400});
@@ -28,5 +29,5 @@ export async function POST(request:Request) {
       updated+=result.count;skipped+=result.unpriced;
     }
     return NextResponse.json({updated,skipped});
-  } catch {return NextResponse.json({error:"Bulk update could not finish. Refresh the menu before trying again."},{status:500});}
+  } catch (error) {return databaseFailureResponse(error,"Bulk update could not finish. Refresh the menu before trying again.");}
 }

@@ -1,4 +1,7 @@
-﻿"use client";
+"use client";
+
+import { FIRESTORE_QUOTA_MESSAGE, isFirestoreQuotaError } from "@/lib/firebase/errors";
+import { subscribeToLiveMenu } from "@/lib/firebase/sharedMenu";
 
 import {
   useEffect,
@@ -7,10 +10,6 @@ import {
   useState,
 } from "react";
 
-import {
-  collection,
-  onSnapshot,
-} from "firebase/firestore";
 
 import {
   useRouter,
@@ -23,9 +22,6 @@ import {
   X,
 } from "lucide-react";
 
-import {
-  db,
-} from "@/lib/firebase/client";
 import { menuItemToAnalyticsItem, trackEcommerceEvent } from "@/lib/analytics/ga4";
 import { useAnalyticsConsent } from "@/context/AnalyticsConsentContext";
 
@@ -399,12 +395,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
       setLoading(false);
     }, 8000);
     const unsubscribe =
-      onSnapshot(
-        collection(
-          db,
-          "menuItems"
-        ),
-        { includeMetadataChanges: true },
+      subscribeToLiveMenu(
         (snapshot) => {
           // The cached snapshot can contain outdated prices or availability.
           if (snapshot.metadata.fromCache) return;
@@ -455,7 +446,6 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
           setMenuItems(
             items
           );
-          void refreshOperations();
 
           setLoadError("");
 
@@ -471,7 +461,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
           );
 
           setLoadError(
-            "Live prices and availability could not be confirmed. Please try again shortly."
+            isFirestoreQuotaError(error) ? FIRESTORE_QUOTA_MESSAGE : "Live prices and availability could not be confirmed. Please try again shortly."
           );
 
           setLoading(
@@ -484,7 +474,7 @@ export default function MenuSection({ fixedFilter }: { fixedFilter?: "today" } =
       window.clearTimeout(timeout);
       unsubscribe();
     };
-  }, [refreshOperations]);
+  }, []);
 
   const specialFilterDetails =
     useMemo(() => {

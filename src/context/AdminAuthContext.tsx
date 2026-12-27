@@ -4,6 +4,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/context/AuthContext";
+import { FIRESTORE_QUOTA_MESSAGE, isFirestoreQuotaError } from "@/lib/firebase/errors";
 import { db } from "@/lib/firebase/client";
 import { type AdminPermission, type AdminRecord, hasAdminPermission, isActiveAdminRecord, isOwner } from "@/lib/admin/permissions";
 
@@ -70,7 +71,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       .catch((authError: unknown) => {
         if (cancelled) return;
         setAdmin(null);
-        setError(authError instanceof Error && authError.message === "ADMIN_AUTH_TIMEOUT"
+        setError(isFirestoreQuotaError(authError) ? FIRESTORE_QUOTA_MESSAGE : authError instanceof Error && authError.message === "ADMIN_AUTH_TIMEOUT"
           ? "Administrator access is taking too long to verify."
           : "Unable to verify administrator access right now.");
         setLoading(false);
