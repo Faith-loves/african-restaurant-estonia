@@ -1,3 +1,4 @@
+import type { QuerySnapshot } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { defaultMenuOperations, discoverAddOnCatalogue, validateMenuOperations } from "@/data/menuOperations";
 import { projectMenuClassification } from "@/data/menuCategories";
@@ -18,10 +19,14 @@ export async function loadMenuOperations() {
     loadMenuConfiguration(),
     adminDb.collection("menuItems").get(),
   ]);
+  return {...config,catalogue:catalogueFromMenuSnapshot(menu)};
+}
+
+export function catalogueFromMenuSnapshot(menu: QuerySnapshot) {
   const foods = menu.docs.flatMap(doc=>{
     const data=doc.data();
     if(data.archived || isHiddenMenuRecord(doc.id,data.category))return [];
     return [{...data,...projectMenuClassification(doc.id,data),id:doc.id} as MenuItem];
   });
-  return {...config,catalogue:discoverAddOnCatalogue(foods)};
+  return discoverAddOnCatalogue(foods);
 }

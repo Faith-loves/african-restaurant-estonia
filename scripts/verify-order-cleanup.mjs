@@ -53,6 +53,7 @@ const db = {
 const { POST } = load('src/app/api/admin/orders/cleanup-tests/route.ts', {
   'next/server': { NextResponse: { json: (body, options) => ({body,status:options?.status ?? 200}) } },
   '@/lib/firebase/admin': {adminDb:db}, '@/lib/server/approvedTestOrders': helper,
+  '@/lib/admin/notificationRevision': {bumpNotificationRevision: (_writer,scope)=>{assert.equal(scope,'order');}},
   '@/lib/server/requireAdmin': { requireOwner: async () => { if(!authorized) throw new Error('FORBIDDEN'); } },
 });
 const request = confirmation => new Request('https://example.test/api/admin/orders/cleanup-tests', {method:'POST',body: JSON.stringify({confirmation})});
@@ -86,6 +87,7 @@ let cateringInput = cateringRecords;
 const { POST: cateringPOST } = load(cateringFile, {
   'node:crypto': {createHash: () => ({update: value => ({digest: () => ({'a:approved-a': cateringHashes[0], 'b:approved-b': cateringHashes[1]})[value] ?? 'not-approved'})})},
   'next/server': {NextResponse: {json: (body, options) => ({body, status: options?.status ?? 200})}},
+  '@/lib/admin/notificationRevision': {bumpNotificationRevision: (_writer,scope)=>{assert.equal(scope,'catering');}},
   '@/lib/server/requireAdmin': {requireOwner: async () => {if (!authorized) throw new Error('FORBIDDEN');}},
   '@/lib/firebase/admin': {adminDb: {
     collection: name => ({name, doc: id => name+'/'+id}),

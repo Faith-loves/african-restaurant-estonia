@@ -10,6 +10,7 @@ import { FIRESTORE_QUOTA_MESSAGE, FIRESTORE_QUOTA_RETRY_SECONDS, isFirestoreQuot
 import { retryLiveMenu, subscribeToLiveMenu } from "@/lib/firebase/sharedMenu";
 
 const REFRESH_INTERVAL_MS = 300_000;
+const CONNECTED_REFRESH_MS = 1_800_000;
 const FOCUS_REFRESH_MS = 120_000;
 const MenuOperationsContext = createContext({
   config: defaultMenuOperations, ready: false, error: "", refresh: async () => {},
@@ -42,6 +43,7 @@ export function MenuOperationsProvider({children}:{children:React.ReactNode}) {
   const lastRequestAt=useRef(0);
   const retryAt=useRef(0);
   const currentVersion=useRef(0);
+  const revisionConnected=useRef(false);
   const knownRevision=useRef<number|undefined>(undefined);
   const revisionRetry=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const retriedRevision=useRef<number|undefined>(undefined);
@@ -117,19 +119,25 @@ export function MenuOperationsProvider({children}:{children:React.ReactNode}) {
       setCatalogueReady(false);
       setCatalogueError(isFirestoreQuotaError(error)?FIRESTORE_QUOTA_MESSAGE:"The live menu catalogue is unavailable. Please retry.");
     });
-    const unsubscribeRevision=onSnapshot(doc(db,"settings","public"),snapshot=>{
-      if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
+    const unsubscribeRevision=onSnapshot(doc(db,"settings","public"),{includeMetadataChanges:true},snapshot=>{
+      revisionConnected.current=!snapshot.metadata.fromCache&&!snapshot.metadata.hasPendingWrites;
+      if(!revisionConnected.current)return;
       const next=Number(snapshot.data()?.menuOperationsRevision??0);
       const changed=knownRevision.current!==undefined&&knownRevision.current!==next;
       if(changed)retriedRevision.current=undefined;
       knownRevision.current=next;
       if(changed||next>currentVersion.current){setSettingsReady(false);void refresh();}
-    },()=>{ /* low-frequency fallback remains if the revision connection fails */ });
-    const refreshIfDue=()=>{if(document.visibilityState==="visible"&&Date.now()-lastRequestAt.current>=FOCUS_REFRESH_MS)void refresh();};
+    },()=>{ revisionConnected.current=false; });
+    const refreshIfDue=()=>{
+      if(document.visibilityState!=="visible")return;
+      retryLiveMenu();
+      const delay=revisionConnected.current&&!retryAt.current ? CONNECTED_REFRESH_MS : FOCUS_REFRESH_MS;
+      if(document.visibilityState==="visible"&&Date.now()-lastRequestAt.current>=delay)void refresh();
+    };
     const interval=window.setInterval(refreshIfDue,REFRESH_INTERVAL_MS);
     window.addEventListener("focus",refreshIfDue);document.addEventListener("visibilitychange",refreshIfDue);
     return ()=>{
-      active.current=false;++requestId.current;inFlight.current=null;
+      active.current=false;revisionConnected.current=false;++requestId.current;inFlight.current=null;
       clearTimeout(revisionRetry.current);revisionRetry.current=undefined;
       clearInterval(interval);unsubscribeMenu();unsubscribeRevision();
       window.removeEventListener("focus",refreshIfDue);document.removeEventListener("visibilitychange",refreshIfDue);
@@ -143,7 +151,7 @@ export function MenuOperationsProvider({children}:{children:React.ReactNode}) {
     if(!ready)throw Error(error||"The saved menu has not been verified. Please retry before making changes.");
     const user=auth.currentUser;
     if(!user)throw Error("Sign in again.");
-    const send=async(forceRefresh:boolean)=>fetch("/api/menu-operations",{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:`Bearer ${await user.getIdToken(forceRefresh)}`},body:JSON.stringify(next)});
+    const send=async(forceRefresh:boolean)=>fetch("/api/menu-operations?settingsOnly=1",{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:`Bearer ${await user.getIdToken(forceRefresh)}`},body:JSON.stringify({...next,catalogue:undefined})});
     let response=await send(false);
     // A 401 is returned before mutation; refresh the token exactly once.
     if(response.status===401)response=await send(true);

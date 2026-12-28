@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { adminDb } from "@/lib/firebase/admin";
+import { bumpNotificationRevision } from "@/lib/admin/notificationRevision";
 import { requireOwner } from "@/lib/server/requireAdmin";
 
 // Fixed digests of the two reviewed document ID/reference pairs.
@@ -33,6 +34,7 @@ export async function POST(request: Request) {
         transaction.delete(doc.ref);
         transaction.delete(adminDb.collection("adminNotifications").doc("catering_" + doc.id));
       }
+      if (selected.length) bumpNotificationRevision(transaction, "catering");
       return selected.length;
     });
     return NextResponse.json({ success: true, deleted });

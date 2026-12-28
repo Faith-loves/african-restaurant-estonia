@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
+import { bumpNotificationRevision } from "@/lib/admin/notificationRevision";
 import { requireOwner } from "@/lib/server/requireAdmin";
 import { planApprovedTestCleanup } from "@/lib/server/approvedTestOrders";
 
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
         transaction.delete(order.ref);
         transaction.delete(adminDb.collection("adminNotifications").doc("order_" + order.id));
       }
+      if (selected.length) bumpNotificationRevision(transaction, "order");
       return selected.length;
     });
     return NextResponse.json({ success: true, deleted });

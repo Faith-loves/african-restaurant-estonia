@@ -67,17 +67,19 @@ let authorized=true,permission,stored=null,publicSettings={restaurantName:"Clien
 const reply=(body,options)=>({body,status:options?.status??200});
 deps.set("next/server",{NextResponse:{json:reply}});
 deps.set("next/cache",{unstable_cache:fn=>fn,revalidateTag:()=>{}});
-deps.set("firebase-admin/firestore",{FieldValue:{serverTimestamp:()=>"server-timestamp"}});
+deps.set("firebase-admin/firestore",{FieldValue:{serverTimestamp:()=>"server-timestamp"},FieldPath:{documentId:()=>"id"}});
 deps.set("@/lib/server/requireAdmin",{requireAdminPermission:async(_,key)=>{permission=key;if(!authorized)throw Error("FORBIDDEN");return{decodedToken:{uid:"admin"}};}});
 const menuRows=new Map([["priced",{name:"Meal",category:"MAIN DISH",available:false,sizes:[{price:10}],isTodayMenu:false}],["partial",{name:"Partially priced",category:"MAIN DISH",available:false,pricePending:true,sizes:[{label:"Small",price:9},{label:"Large"}]}],["unpriced",{category:"MAIN DISH",available:false,sizes:[{}]}],["archived",{category:"MAIN DISH",archived:true,available:false,sizes:[{price:10}]}],["egusi-soup",{category:"MAIN DISH",menuCategoryRevision:"owner-category-groups-v1",available:true,isTodayMenu:true,sizes:[{price:15}]}]]);
 const menuRef=id=>({id,kind:"menu"});
 const opsRef={kind:"ops"},orderRef={kind:"order",collection:()=>({doc:()=>({kind:"history"})})};
+let menuScans=0, menuDocumentsRead=0, settingsWrites=0;
+const documents=(after="",limit=Infinity)=>{const docs=[...menuRows.keys()].sort().filter(id=>id>after).slice(0,limit).map(id=>({id,ref:menuRef(id),data:()=>menuRows.get(id)}));menuScans++;menuDocumentsRead+=docs.length;return{docs};};
 const db={
- collection:name=>name==="menuItems"?{get:async()=>({docs:[...menuRows.keys()].map(id=>({id,ref:menuRef(id),data:()=>menuRows.get(id)}))}),where:(_field,_op,value)=>({limit:()=>({kind:"query",value})})}:name==="settings"?{doc:id=>id==="public"?{kind:"public"}:({...opsRef,get:async()=>({exists:!!stored,data:()=>stored})})}:{doc:()=>orderRef},
+ collection:name=>name==="menuItems"?{kind:"menu",get:async()=>documents(),orderBy:()=>({limit:n=>({kind:"page",limit:n,startAfter:after=>({kind:"page",limit:n,after})})}),where:(_field,_op,value)=>({limit:()=>({kind:"query",value})})}:name==="settings"?{doc:id=>id==="public"?{kind:"public"}:({...opsRef,get:async()=>({exists:!!stored,data:()=>stored})})}:{doc:()=>orderRef},
  runTransaction:async fn=>fn({
-  get:async ref=>ref.kind==="ops"?{exists:!!stored,data:()=>stored}:ref.kind==="query"?{empty:![...menuRows.values()].some(row=>row.category===ref.value)}:{data:()=>financeRow},
+  get:async ref=>ref.kind==="ops"?{exists:!!stored,data:()=>stored}:ref.kind==="menu"?documents():ref.kind==="page"?documents(ref.after,ref.limit):ref.kind==="query"?{empty:![...menuRows.values()].some(row=>row.category===ref.value)}:{data:()=>financeRow},
   getAll:async(...refs)=>refs.map(ref=>({id:ref.id,ref,data:()=>menuRows.get(ref.id)})),
-  set:(ref,value)=>{if(ref.kind==="ops")stored=value;else if(ref.kind==="public")publicSettings={...publicSettings,...value};else history.push(value);},
+  set:(ref,value)=>{if(ref.kind==="ops"){stored=value;settingsWrites++;}else if(ref.kind==="public")publicSettings={...publicSettings,...value};else history.push(value);},
   update:(ref,value)=>{if(ref.kind==="order")financeRow={...financeRow,...value};else menuRows.set(ref.id,{...menuRows.get(ref.id),...value});},
  })
 };
@@ -90,14 +92,42 @@ assert.equal(permission,"manageMenu");assert.equal(publicSettings.restaurantName
 assert.equal((await configRoute.PATCH(request(config))).status,409,"reject stale settings write");
 menuRows.set("custom",{category:custom.id,available:true,sizes:[{price:9}]});
 assert.equal((await configRoute.PATCH(request({...stored,categories:stored.categories.filter(item=>item.id!==custom.id)}))).status,400);
+
+const saveRequest=body=>new Request("https://example.com/api/menu-operations?settingsOnly=1",{method:"PATCH",body:JSON.stringify(body)});
+let beforeScans=menuScans, beforeWrites=settingsWrites;
+assert.equal((await configRoute.PATCH(saveRequest(stored))).status,200);
+assert.equal(settingsWrites,beforeWrites,"identical save does not write");assert.equal(menuScans,beforeScans,"identical save does not scan");
+const previousVersion=stored.version;
+assert.equal((await configRoute.PATCH(saveRequest({...stored,foodOrder:{"MAIN DISH":["priced","partial"]}}))).status,200);
+assert.equal(stored.version,previousVersion+1);assert.equal(menuScans,beforeScans,"reorder does not scan");
+const priceChange={...stored,addOns:stored.addOns.map((x,i)=>i===0?{...x,price:9}:x)};
+assert.equal((await configRoute.PATCH(saveRequest(priceChange))).status,200);
+assert.equal(menuScans,beforeScans,"existing price change does not scan");
+const nameChange={...stored,addOns:stored.addOns.map((x,i)=>i===0?{...x,displayName:"Distinct Fixture Add-on"}:x)};
+assert.equal((await configRoute.PATCH(saveRequest(nameChange))).status,200);
+assert.equal(menuScans,beforeScans+1,"name change must use authoritative catalogue");
+beforeScans=menuScans;
+assert.equal((await configRoute.PATCH(saveRequest({...nameChange,version:nameChange.version-1}))).status,409);
+assert.equal(menuScans,beforeScans,"stale write rejected before scanning");
+
+const defaultName=ops.getGlobalAddOnCatalogue(ops.defaultMenuOperations).find(x=>!stored.addOns.some(y=>ops.addOnKey(x.group,x.name)===ops.addOnKey(y.group,y.name)));
+assert.ok(defaultName);
+const defaultOverride={...stored,addOns:[...stored.addOns,{name:defaultName.name,group:defaultName.group,price:3,available:false}]};
+assert.equal((await configRoute.PATCH(saveRequest(defaultOverride))).status,200);
+assert.equal(menuScans,beforeScans,"first price/availability override of a known standard add-on does not scan");
 const bulk=load("src/app/api/admin/menu/availability/route.ts");
 authorized=false;assert.equal((await bulk.POST(request({available:true}))).status,403);
-authorized=true;assert.equal((await bulk.POST(request({available:true}))).status,200);
+authorized=true;const beforeRead=menuDocumentsRead;assert.equal((await bulk.POST(request({available:true}))).status,200);
+assert.equal(menuDocumentsRead-beforeRead,menuRows.size,"bulk read each item once");
 assert.equal(menuRows.get("priced").available,true);assert.equal(menuRows.get("priced").isTodayMenu,false);
 assert.equal(menuRows.get("partial").available,true);assert.equal(menuRows.get("partial").pricePending,false);assert.equal(menuRows.get("unpriced").available,false);assert.equal(menuRows.get("archived").available,false);
 assert.equal((await bulk.POST(request({available:false,category:"SOUP"}))).status,200);
 assert.equal(menuRows.get("egusi-soup").available,false);assert.equal(menuRows.get("egusi-soup").isTodayMenu,true);
 assert.equal(menuRows.get("priced").available,true);
+for(let i=0;i<205;i++)menuRows.set("pagination-"+String(i).padStart(3,"0"),{name:"Fixture",category:"SIDES",available:false,sizes:[{price:1}]});
+const priorPageReads=menuDocumentsRead;assert.equal((await bulk.POST(request({available:true}))).status,200);
+assert.equal(menuDocumentsRead-priorPageReads,menuRows.size,"pagination reads each record once");
+assert.ok([...menuRows].filter(([id])=>id.startsWith("pagination-")).every(([,row])=>row.available));
 const payment=load("src/app/api/admin/orders/finance/route.ts");
 authorized=false;assert.equal((await payment.POST(request({collection:"orders",id:"one",finance:paid}))).status,403);
 authorized=true;assert.equal((await payment.POST(request({collection:"orders",id:"one",finance:{...paid,baseAmount:1},previous:null}))).status,200);

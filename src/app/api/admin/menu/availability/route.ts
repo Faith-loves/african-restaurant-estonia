@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldPath, FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { adminFailureResponse, databaseFailureResponse } from "@/lib/server/adminErrors";
 import { requireAdminPermission } from "@/lib/server/requireAdmin";
@@ -10,12 +10,15 @@ export async function POST(request:Request) {
   try {
     const {available,category} = await request.json();
     if (typeof available !== "boolean" || (category !== undefined && typeof category !== "string")) return NextResponse.json({error:"Invalid availability update."},{status:400});
-    const records = await adminDb.collection("menuItems").get();
-    let updated=0,skipped=0;
-    for(let offset=0;offset<records.docs.length;offset+=100){
-      const refs=records.docs.slice(offset,offset+100).map(record=>record.ref);
+    const pageSize=100;
+    let updated=0,skipped=0,lastId:string|undefined;
+    // Pages are read exactly once, in a transaction, instead of first scanning
+    // every record and then re-reading the same documents for each batch.
+    while(true){
+      let query=adminDb.collection("menuItems").orderBy(FieldPath.documentId()).limit(pageSize);
+      if(lastId)query=query.startAfter(lastId);
       const result = await adminDb.runTransaction(async tx=>{
-        const docs=await tx.getAll(...refs);let count=0,unpriced=0;
+        const {docs}=await tx.get(query);let count=0,unpriced=0;
         for(const doc of docs){
           const data=doc.data();if(!data || data.archived || isHiddenMenuRecord(doc.id,data.category))continue;
           if(category && !matchesMenuCategory(projectMenuClassification(doc.id,data),category))continue;
@@ -24,9 +27,11 @@ export async function POST(request:Request) {
           if(data.available===available && (!available||data.pricePending!==true))continue;
           tx.update(doc.ref,{available,...(available?{pricePending:false}:{}),updatedAt:FieldValue.serverTimestamp()});count++;
         }
-        return {count,unpriced};
+        return {count,unpriced,nextId:docs.at(-1)?.id,readCount:docs.length};
       });
       updated+=result.count;skipped+=result.unpriced;
+      if(result.readCount<pageSize||!result.nextId)break;
+      lastId=result.nextId;
     }
     return NextResponse.json({updated,skipped});
   } catch (error) {return databaseFailureResponse(error,"Bulk update could not finish. Refresh the menu before trying again.");}

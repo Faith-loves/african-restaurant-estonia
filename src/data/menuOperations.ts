@@ -159,6 +159,18 @@ export function effectiveAddOnGroups(food: Food, config: MenuOperations): AddOnG
   }).filter(group=>group.items.length>0);
 }
 
+// Only changes affecting the effective names/variants can introduce a new
+// display-name collision. Price, availability and ordering are independent.
+export function addOnNameStructure(config: MenuOperations) {
+  const standardKeys=new Set(getGlobalAddOnCatalogue(defaultMenuOperations).map(item=>addOnKey(item.group,item.name)));
+  return JSON.stringify(config.addOns.filter(item=>!(
+    standardKeys.has(addOnKey(item.group,item.name)) && !item.displayName && !item.deleted && item.sizes===undefined
+  )).map(item=>[
+    addOnKey(item.group,item.name), item.displayName ?? null, item.deleted === true,
+    item.sizes === undefined ? null : item.sizes.map(size=>size.label).sort(),
+  ]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+}
+
 export function validateAddOnDisplayNames(config:MenuOperations) {
   const entries=getGlobalAddOnCatalogue(config);
   const variants=(item:GlobalAddOn)=>{const name=item.displayName??displayAddOnName(item.name);return [name,...(item.sizes??[]).map(size=>`${name} — ${size.label}`)];};
